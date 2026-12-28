@@ -105,10 +105,12 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.HubSection
 import com.example.ui.screens.NotebooksScreen
 import com.example.ui.screens.StudyHubScreen
+import com.example.ui.screens.UnconfiguredFirebaseScreen
 import com.example.ui.screens.studio.MediaStudioScreen
 import com.example.ui.theme.ExamMateTheme
 import com.example.ui.viewmodel.ExamMateViewModel
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
@@ -134,11 +136,33 @@ class MainActivity : ComponentActivity() {
         configureAppCheck(this, intent)
         enableEdgeToEdge()
 
-        val repo = ExamMateRepository(applicationContext)
+        val firebaseReady = FirebaseApp.getApps(this).isNotEmpty()
+        val repo = if (firebaseReady) {
+            runCatching { ExamMateRepository(applicationContext) }.getOrNull()
+        } else null
 
         setContent {
             val context = LocalContext.current
             val scope = rememberCoroutineScope()
+
+            if (!firebaseReady || repo == null) {
+                val snackbarHostState = remember { SnackbarHostState() }
+                ExamMateTheme(themeMode = "LIGHT") {
+                    Scaffold(
+                        containerColor = MaterialTheme.colorScheme.background,
+                        contentWindowInsets = WindowInsets.safeDrawing,
+                        snackbarHost = { SnackbarHost(snackbarHostState) }
+                    ) { innerPadding ->
+                        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                            UnconfiguredFirebaseScreen(
+                                onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                        }
+                    }
+                }
+                return@setContent
+            }
+
             val credentialManager = remember(context) { CredentialManager.create(context) }
 
             var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
