@@ -3,7 +3,10 @@ package com.example.core
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
+import java.security.MessageDigest
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,6 +39,7 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
 import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -63,6 +67,23 @@ private fun resolveWebClientId(context: Context): String? {
     if (resId == 0) return null
     return runCatching { context.getString(resId).takeIf { it.isNotBlank() } }.getOrNull()
 }
+
+private fun getSigningSha1(context: Context): String? = runCatching {
+    val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        context.packageManager
+            .getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+            .signingInfo
+            ?.apkContentsSigners
+    } else {
+        @Suppress("DEPRECATION")
+        context.packageManager
+            .getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
+            .signatures
+    }
+    val certBytes = signatures?.firstOrNull()?.toByteArray() ?: return@runCatching null
+    val digest = MessageDigest.getInstance("SHA-1").digest(certBytes)
+    digest.joinToString(":") { "%02X".format(it) }
+}.getOrNull()
 
 fun attemptAutoSignIn(
     context: Context,
@@ -139,22 +160,60 @@ fun onGoogleSignInClicked(
         .build()
     scope.launch {
         try {
-            val cred = credentialManager.getCredential(activity, request).credential
+            val result = credentialManager.getCredential(activity, request)
+            val cred = result.credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
-                onAuthSuccess()
+                val authResult = Firebase.auth
+                    .signInWithCredential(GoogleAuthProvider.getCredential(token, null))
+                    .await()
+                if (authResult.user != null || Firebase.auth.currentUser != null) {
+                    onAuthSuccess()
+                } else {
+                    onAuthError("Google Sign-In completed, but Firebase user session was empty. Please try again.")
+                }
             } else {
-                onAuthError("Unexpected credential type returned by Google Sign-In")
+                onAuthError("Unexpected credential type: ${cred.type}")
             }
         } catch (e: GetCredentialCancellationException) {
-            Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
+            val rawMsg = e.message.orEmpty()
+            Log.w("Auth", "Google Sign-In cancelled/interrupted: $rawMsg", e)
+            val sha1 = getSigningSha1(context)
+            // Some Play Services OAuth/SHA-1 errors report as cancellation right after picking an account.
+            onAuthError(
+                buildString {
+                    append("Sign-In did not complete (${rawMsg.ifBlank { "cancelled by Play Services" }}).")
+                    if (sha1 != null) {
+                        append("\nAPK SHA-1: $sha1")
+                        append("\nExpected: A9:58:B5:3E:58:8E:6C:F7:BC:53:85:18:0D:53:F6:0D:66:4D:2C:CA")
+                    }
+                }
+            )
             onAuthCancelled()
+        } catch (e: GetCredentialException) {
+            Log.e("Auth", "Credential Manager error [${e.type}]: ${e.message}", e)
+            val sha1 = getSigningSha1(context)
+            onAuthError(
+                buildString {
+                    append("Google Sign-In failed: ${e.message ?: e.type}")
+                    if (sha1 != null) {
+                        append("\nAPK SHA-1: $sha1")
+                    }
+                }
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e("Auth", "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "Sign in failed. Please try again.")
+            Log.e("Auth", "Google Sign-In / Firebase Auth failed", e)
+            val sha1 = getSigningSha1(context)
+            onAuthError(
+                buildString {
+                    append("Firebase Auth error: ${e.localizedMessage ?: e.javaClass.simpleName}")
+                    if (sha1 != null) {
+                        append("\nAPK SHA-1: $sha1")
+                    }
+                }
+            )
         }
     }
 }
