@@ -24,24 +24,29 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Ensure debug keystore exists
+      - name: Restore debug keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
-          if [ ! -f debug.keystore ]; then
-            if [ -f debug.keystore.base64 ]; then
-              base64 --decode debug.keystore.base64 > debug.keystore
-            else
-              keytool -genkeypair -v \
-                -keystore debug.keystore \
-                -storepass android \
-                -alias androiddebugkey \
-                -keypass android \
-                -keyalg RSA \
-                -keysize 2048 \
-                -validity 10000 \
-                -dname "CN=Android Debug,O=Android,C=US"
-            fi
+          if [ -f debug.keystore ]; then
+            echo "Found debug.keystore in workspace."
+          elif [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            echo "Restoring debug.keystore from DEBUG_KEYSTORE_BASE64 secret."
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > debug.keystore
+          elif [ -f debug.keystore.base64 ]; then
+            echo "Restoring debug.keystore from committed debug.keystore.base64."
+            tr -d '[:space:]' < debug.keystore.base64 | base64 --decode > debug.keystore
+          else
+            echo "::error::debug.keystore.base64 is missing! Refusing to generate a random keystore because that breaks Google Sign-In ([16] Account reauth failed). Sync debug.keystore.base64 from AI Studio or add a DEBUG_KEYSTORE_BASE64 GitHub Actions secret."
+            exit 1
           fi
-          keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -i "SHA1:" || true
+          SHA1_LINE=$(keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -i "SHA1:" | head -n1 || true)
+          echo "Signing $SHA1_LINE"
+          if [ -z "$SHA1_LINE" ]; then
+            echo "::error::Could not read SHA-1 from debug.keystore (alias androiddebugkey, password android)."
+            exit 1
+          fi
+          echo "APK_SHA1=$(echo "$SHA1_LINE" | sed 's/.*SHA1:[[:space:]]*//I' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_ENV"
 
       - name: Restore & verify app/google-services.json
         env:
@@ -79,6 +84,26 @@ jobs:
             echo "::error::app/google-services.json is missing! Add your app/google-services.json contents to GitHub -> Settings -> Secrets and variables -> Actions -> Repository secrets named GOOGLE_SERVICES_JSON, then re-run this workflow."
             exit 1
           fi
+          python3 - <<'PY'
+          import json, os, sys
+          apk_sha1 = os.environ.get("APK_SHA1", "").strip().lower()
+          with open("app/google-services.json", "r", encoding="utf-8") as f:
+              parsed = json.load(f)
+          hashes = []
+          for client in parsed.get("client", []):
+              pkg = client.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              if pkg != "com.aistudio.exammate.qrvktp":
+                  continue
+              for oauth in client.get("oauth_client", []):
+                  cert = oauth.get("android_info", {}).get("certificate_hash")
+                  if cert:
+                      hashes.append(cert.strip().lower())
+          print(f"Keystore SHA-1: {apk_sha1}")
+          print(f"google-services.json certificate_hash entries: {hashes}")
+          if hashes and apk_sha1 and apk_sha1 not in hashes:
+              print(f"::error::SHA-1 mismatch! APK keystore SHA-1 ({apk_sha1}) is not registered in app/google-services.json ({hashes}). Google Sign-In will fail with [16] Account reauth failed.")
+              sys.exit(1)
+          PY
 
       - name: Make gradlew executable
         run: chmod +x gradlew

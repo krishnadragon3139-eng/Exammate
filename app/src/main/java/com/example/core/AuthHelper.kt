@@ -179,16 +179,26 @@ fun onGoogleSignInClicked(
             val rawMsg = e.message.orEmpty()
             Log.w("Auth", "Google Sign-In cancelled/interrupted: $rawMsg", e)
             val sha1 = getSigningSha1(context)
-            // Some Play Services OAuth/SHA-1 errors report as cancellation right after picking an account.
-            onAuthError(
-                buildString {
-                    append("Sign-In did not complete (${rawMsg.ifBlank { "cancelled by Play Services" }}).")
-                    if (sha1 != null) {
-                        append("\nAPK SHA-1: $sha1")
-                        append("\nExpected: A9:58:B5:3E:58:8E:6C:F7:BC:53:85:18:0D:53:F6:0D:66:4D:2C:CA")
+            val expectedSha1 = "A9:58:B5:3E:58:8E:6C:F7:BC:53:85:18:0D:53:F6:0D:66:4D:2C:CA"
+            val isConfigOrReauth = rawMsg.contains("reauth", ignoreCase = true) ||
+                rawMsg.contains("[16]") ||
+                rawMsg.contains("[10]") ||
+                rawMsg.contains("developer", ignoreCase = true) ||
+                rawMsg.contains("misconfig", ignoreCase = true)
+            val sha1Mismatch = sha1 != null && !sha1.equals(expectedSha1, ignoreCase = true)
+            if (isConfigOrReauth || sha1Mismatch) {
+                onAuthError(
+                    buildString {
+                        append("Sign-In did not complete (${rawMsg.ifBlank { "Play Services interrupted sign-in" }}).")
+                        if (sha1 != null) {
+                            append("\n\nAPK SHA-1:\n$sha1")
+                            if (sha1Mismatch) {
+                                append("\n\nAdd this SHA-1 in Firebase Console -> Project Settings -> Your Android app (com.aistudio.exammate.qrvktp) -> Add fingerprint.")
+                            }
+                        }
                     }
-                }
-            )
+                )
+            }
             onAuthCancelled()
         } catch (e: GetCredentialException) {
             Log.e("Auth", "Credential Manager error [${e.type}]: ${e.message}", e)
