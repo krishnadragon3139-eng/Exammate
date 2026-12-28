@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -51,6 +52,7 @@ import com.example.ai.WebReferenceExplainer
 import com.example.ui.components.EditorialCard
 import com.example.ui.components.EditorialTag
 import com.example.ui.components.FormattedTutorText
+import com.example.ui.components.HairlineDivider
 import com.example.ui.components.LoadingBanner
 import com.example.ui.screens.studio.MediaStudioScreen
 import kotlinx.coroutines.launch
@@ -64,9 +66,27 @@ private enum class UnconfiguredView { NOTICE, REFERENCE, STUDIO }
  */
 @Composable
 fun UnconfiguredFirebaseScreen(
+    initError: String? = null,
     onNotify: (String) -> Unit
 ) {
+    val context = LocalContext.current
     var activeView by rememberSaveable { mutableStateOf(UnconfiguredView.NOTICE) }
+
+    val diagnostics = remember(context, initError) {
+        val keys = listOf(
+            "google_app_id",
+            "google_api_key",
+            "project_id",
+            "default_web_client_id",
+            "firestore_database_id",
+            "recaptcha_site_key"
+        )
+        keys.map { key ->
+            val id = context.resources.getIdentifier(key, "string", context.packageName)
+            val present = id != 0 && runCatching { context.getString(id).isNotBlank() }.getOrDefault(false)
+            key to present
+        }
+    }
 
     BackHandler(enabled = activeView != UnconfiguredView.NOTICE) {
         activeView = UnconfiguredView.NOTICE
@@ -162,10 +182,46 @@ fun UnconfiguredFirebaseScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "To unlock everything: copy your app/google-services.json into a GitHub repository secret named GOOGLE_SERVICES_JSON and re-run Build Android APK.",
+                            text = "To unlock everything: copy your app/google-services.json into GitHub → Settings → Secrets and variables → Actions → Repository secrets as GOOGLE_SERVICES_JSON, then re-run Build Android APK.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                }
+
+                EditorialCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "DIAGNOSTICS (${context.packageName})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        HairlineDivider()
+                        diagnostics.forEach { (key, found) ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(key, style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    text = if (found) "OK" else "MISSING",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (found) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                        if (!initError.isNullOrBlank()) {
+                            HairlineDivider()
+                            Text(
+                                text = initError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
                 }
 

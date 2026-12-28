@@ -42,17 +42,41 @@ jobs:
             fi
           fi
 
-      - name: Restore google-services.json from secret (optional)
+      - name: Restore & verify app/google-services.json
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           if [ -f app/google-services.json ]; then
-            echo "Using committed app/google-services.json"
+            echo "Found committed app/google-services.json"
           elif [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-            echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON secret"
+            python3 - <<'PY'
+          import base64, json, os, sys
+          raw = os.environ["GOOGLE_SERVICES_JSON"].strip()
+          if raw.startswith("{"):
+              data = raw
+          else:
+              try:
+                  data = base64.b64decode(raw).decode("utf-8").strip()
+              except Exception as e:
+                  print(f"::error::GOOGLE_SERVICES_JSON is neither valid JSON nor base64: {e}")
+                  sys.exit(1)
+          try:
+              parsed = json.loads(data)
+          except Exception as e:
+              print(f"::error::GOOGLE_SERVICES_JSON is invalid JSON: {e}")
+              sys.exit(1)
+          with open("app/google-services.json", "w", encoding="utf-8") as f:
+              f.write(data)
+          proj = parsed.get("project_info", {}).get("project_id", "unknown")
+          pkgs = [c.get("client_info", {}).get("android_client_info", {}).get("package_name") for c in parsed.get("client", [])]
+          print(f"Restored app/google-services.json (project_id={proj}, packages={pkgs}, bytes={len(data)})")
+          if "com.aistudio.exammate.qrvktp" not in pkgs:
+              print("::error::package_name mismatch! Expected com.aistudio.exammate.qrvktp")
+              sys.exit(1)
+          PY
           else
-            echo "::warning::app/google-services.json is missing. Add GitHub secret GOOGLE_SERVICES_JSON to enable Google Sign-In, Cloud Notebooks, and Gemini."
+            echo "::error::app/google-services.json is missing! Add your app/google-services.json contents to GitHub -> Settings -> Secrets and variables -> Actions -> Repository secrets named GOOGLE_SERVICES_JSON, then re-run this workflow."
+            exit 1
           fi
 
       - name: Make gradlew executable

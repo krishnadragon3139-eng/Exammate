@@ -133,19 +133,26 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Must install Firebase App Check provider before any Firebase / AI Logic call.
-        configureAppCheck(this, intent)
+        val initResult = configureAppCheck(this, intent)
         enableEdgeToEdge()
 
-        val firebaseReady = FirebaseApp.getApps(this).isNotEmpty()
-        val repo = if (firebaseReady) {
-            runCatching { ExamMateRepository(applicationContext) }.getOrNull()
+        var repoError: String? = null
+        val repo = if (initResult.ready && FirebaseApp.getApps(this).isNotEmpty()) {
+            try {
+                ExamMateRepository(applicationContext)
+            } catch (e: Throwable) {
+                repoError = "${e.javaClass.simpleName}: ${e.message ?: "repository init failed"}"
+                null
+            }
         } else null
+
+        val diagnosticError = initResult.error ?: repoError
 
         setContent {
             val context = LocalContext.current
             val scope = rememberCoroutineScope()
 
-            if (!firebaseReady || repo == null) {
+            if (!initResult.ready || repo == null) {
                 val snackbarHostState = remember { SnackbarHostState() }
                 ExamMateTheme(themeMode = "LIGHT") {
                     Scaffold(
@@ -155,6 +162,7 @@ class MainActivity : ComponentActivity() {
                     ) { innerPadding ->
                         Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
                             UnconfiguredFirebaseScreen(
+                                initError = diagnosticError,
                                 onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
                             )
                         }
