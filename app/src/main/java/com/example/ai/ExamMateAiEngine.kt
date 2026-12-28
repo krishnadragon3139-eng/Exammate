@@ -1,0 +1,491 @@
+package com.example.ai
+
+import android.graphics.Bitmap
+import android.util.Log
+import com.example.data.model.ChatMessage
+import com.example.data.model.CurriculumCatalog
+import com.example.data.model.GeneratedFlashcardDraft
+import com.example.data.model.GeneratedQuizQuestion
+import com.example.data.model.NotebookSource
+import com.google.firebase.Firebase
+import com.google.firebase.ai.GenerativeModel
+import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.Content
+import com.google.firebase.ai.type.QuotaExceededException
+import com.google.firebase.ai.type.RequestTimeoutException
+import com.google.firebase.ai.type.Schema
+import com.google.firebase.ai.type.ServerException
+import com.google.firebase.ai.type.ThinkingLevel
+import com.google.firebase.ai.type.content
+import com.google.firebase.ai.type.generationConfig
+import com.google.firebase.ai.type.thinkingConfig
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
+
+data class AiReplyResult(
+    val text: String,
+    val modelUsed: String,
+    val citedSourceTitles: List<String> = emptyList()
+)
+
+class ExamMateAiEngine {
+    companion object {
+        private const val TAG = "ExamMateAiEngine"
+        const val MODEL_HYDROGEN = "gemini-4-hydrogen"
+        const val MODEL_FLASH_LITE = "gemini-3.5-flash-lite"
+        private const val PRIMARY_TIMEOUT_MS = 25_000L
+        private const val FALLBACK_TIMEOUT_MS = 35_000L
+
+        private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
+        private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
+        private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
+            "unavailable", "overloaded", "high demand", "resource exhausted",
+            "resource_exhausted", "quota", "rate limit", "too many requests",
+            "deadline exceeded", "limit exceeded", "usage limit", "billing"
+        )
+    }
+
+    private val referenceExplainer = WebReferenceExplainer()
+
+    private fun createModel(
+        modelName: String,
+        level: ThinkingLevel,
+        systemInstructionText: String? = null,
+        maxOutput: Int? = null,
+        schema: Schema? = null
+    ): GenerativeModel = Firebase.ai.generativeModel(
+        modelName = modelName,
+        generationConfig = generationConfig {
+            thinkingConfig = thinkingConfig { thinkingLevel = level }
+            if (maxOutput != null) maxOutputTokens = maxOutput
+            if (schema != null) {
+                responseMimeType = "application/json"
+                responseSchema = schema
+            }
+        },
+        systemInstruction = systemInstructionText?.let { content { text(it) } }
+    )
+
+    private val primaryChatModel by lazy {
+        createModel(MODEL_HYDROGEN, ThinkingLevel.LOW)
+    }
+
+    private val fallbackChatModel by lazy {
+        createModel(MODEL_FLASH_LITE, ThinkingLevel.MINIMAL)
+    }
+
+    private val quizSchema = Schema.obj(
+        properties = mapOf(
+            "questions" to Schema.array(
+                items = Schema.obj(
+                    properties = mapOf(
+                        "question" to Schema.string(description = "Clear MCQ question"),
+                        "options" to Schema.array(items = Schema.string(), description = "Exactly 4 options"),
+                        "correctIndex" to Schema.integer(description = "0-based index of the correct option (0..3)"),
+                        "explanation" to Schema.string(description = "Concise step-by-step explanation")
+                    )
+                ),
+                description = "Multiple choice practice questions"
+            )
+        )
+    )
+
+    private val flashcardSchema = Schema.obj(
+        properties = mapOf(
+            "cards" to Schema.array(
+                items = Schema.obj(
+                    properties = mapOf(
+                        "question" to Schema.string(description = "Front prompt of flashcard"),
+                        "answer" to Schema.string(description = "Crisp, accurate back answer"),
+                        "difficulty" to Schema.enumeration(listOf("EASY", "MEDIUM", "HARD"), description = "Card difficulty")
+                    )
+                ),
+                description = "Active-recall flashcards"
+            )
+        )
+    )
+
+    private val primaryQuizModel by lazy {
+        createModel(MODEL_HYDROGEN, ThinkingLevel.LOW, maxOutput = 8192, schema = quizSchema)
+    }
+
+    private val fallbackQuizModel by lazy {
+        createModel(MODEL_FLASH_LITE, ThinkingLevel.MINIMAL, maxOutput = 8192, schema = quizSchema)
+    }
+
+    private val primaryFlashcardModel by lazy {
+        createModel(MODEL_HYDROGEN, ThinkingLevel.LOW, maxOutput = 4096, schema = flashcardSchema)
+    }
+
+    private val fallbackFlashcardModel by lazy {
+        createModel(MODEL_FLASH_LITE, ThinkingLevel.MINIMAL, maxOutput = 4096, schema = flashcardSchema)
+    }
+
+    private fun isTransientAiFailure(e: Throwable): Boolean {
+        var cur: Throwable? = e
+        var depth = 0
+        while (cur != null && depth < 5) {
+            if (cur is RequestTimeoutException || cur is QuotaExceededException) return true
+            val msg = cur.message.orEmpty().lowercase()
+            if ("app check" in msg || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(msg)) {
+                return false
+            }
+            if (cur is ServerException) {
+                if (TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(msg) ||
+                    TRANSIENT_SERVER_ERROR_PHRASES.any { it in msg }
+                ) return true
+            } else if (
+                TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(msg) ||
+                "resource_exhausted" in msg ||
+                "quota exceeded" in msg ||
+                "rate limit" in msg ||
+                "too many requests" in msg
+            ) {
+                return true
+            }
+            cur = cur.cause
+            depth++
+        }
+        return false
+    }
+
+    private suspend fun <T> runWithFallback(
+        primary: GenerativeModel,
+        fallback: GenerativeModel,
+        primaryName: String,
+        fallbackName: String,
+        preferredModel: String = "AUTO",
+        onQuotaOrOutage: (suspend () -> T)? = null,
+        block: suspend (GenerativeModel, String) -> T
+    ): T {
+        if (preferredModel != "FLASH_LITE") {
+            try {
+                return withTimeout(PRIMARY_TIMEOUT_MS) { block(primary, primaryName) }
+            } catch (e: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                Log.w(TAG, "Primary model $primaryName timed out; failing over to $fallbackName", e)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!isTransientAiFailure(e)) throw e
+                Log.w(TAG, "Primary model $primaryName hit transient/quota error; failing over to $fallbackName", e)
+            }
+        }
+        return try {
+            withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback, fallbackName) }
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            if (onQuotaOrOutage != null) {
+                Log.w(TAG, "Fallback model $fallbackName timed out; switching to WebReferenceExplainer", e)
+                onQuotaOrOutage()
+            } else throw e
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (onQuotaOrOutage != null && isTransientAiFailure(e)) {
+                Log.w(TAG, "Fallback model $fallbackName hit quota/transient error; switching to WebReferenceExplainer", e)
+                onQuotaOrOutage()
+            } else throw e
+        }
+    }
+
+    suspend fun streamChatReply(
+        prompt: String,
+        modeId: String,
+        historyMessages: List<ChatMessage>,
+        memoryContext: String,
+        sourcesContext: List<NotebookSource>,
+        preferredModel: String,
+        imageBitmap: Bitmap? = null,
+        onChunk: (String) -> Unit
+    ): AiReplyResult {
+        val modeInfo = CurriculumCatalog.modeById(modeId)
+        val systemText = buildString {
+            appendLine(modeInfo.systemInstruction)
+            appendLine("Format responses cleanly with headings, bullets, code fences, and bold key terms.")
+            if (memoryContext.isNotBlank()) {
+                appendLine("\nStudent Context / Preferences:\n$memoryContext")
+            }
+            if (sourcesContext.isNotEmpty() && modeId == "NOTEBOOK_RESEARCH") {
+                appendLine("\nReference Notebook Sources:")
+                sourcesContext.take(6).forEach { src ->
+                    appendLine("--- [${src.title}] ---\n${src.content.take(3500)}")
+                }
+            }
+        }
+
+        val primary = createModel(MODEL_HYDROGEN, ThinkingLevel.LOW, systemInstructionText = systemText)
+        val fallback = createModel(MODEL_FLASH_LITE, ThinkingLevel.MINIMAL, systemInstructionText = systemText)
+
+        val history: List<Content> = historyMessages.takeLast(12).map { msg ->
+            val role = if (msg.role == "user") "user" else "model"
+            content(role) { text(msg.text) }
+        }
+
+        val userContent = content("user") {
+            if (imageBitmap != null) image(imageBitmap)
+            text(prompt)
+        }
+
+        val usedCitations = if (modeId == "NOTEBOOK_RESEARCH") {
+            sourcesContext.take(6).map { it.title }.distinct()
+        } else emptyList()
+
+        val genericImagePrompt = prompt == "Explain and solve everything shown in this image step by step."
+        return runWithFallback(
+            primary = primary,
+            fallback = fallback,
+            primaryName = MODEL_HYDROGEN,
+            fallbackName = MODEL_FLASH_LITE,
+            preferredModel = preferredModel,
+            onQuotaOrOutage = {
+                val res = if (imageBitmap != null && genericImagePrompt) {
+                    AiReplyResult(
+                        text = "Visual image analysis is momentarily busy. Type the question, topic, or equation text from the image and I will explain it in full right away.",
+                        modelUsed = WebReferenceExplainer.LABEL_WIKIPEDIA
+                    )
+                } else {
+                    referenceExplainer.explainQuery(
+                        rawQuery = prompt,
+                        sourcesContext = if (modeId == "NOTEBOOK_RESEARCH") sourcesContext else emptyList()
+                    )
+                }
+                onChunk(res.text)
+                res
+            }
+        ) { model, modelName ->
+            val chat = model.startChat(history = history)
+            val buffer = StringBuilder()
+            chat.sendMessageStream(userContent).collect { chunk ->
+                val delta = chunk.text
+                if (!delta.isNullOrEmpty()) {
+                    buffer.append(delta)
+                    onChunk(buffer.toString())
+                }
+            }
+            val result = buffer.toString().trim()
+            if (result.isBlank()) throw IllegalStateException("Gemini returned an empty response.")
+            AiReplyResult(text = result, modelUsed = modelName, citedSourceTitles = usedCitations)
+        }
+    }
+
+    suspend fun answerFromSources(
+        question: String,
+        sources: List<NotebookSource>,
+        strictSourceOnly: Boolean,
+        preferredModel: String,
+        onChunk: (String) -> Unit
+    ): AiReplyResult {
+        val sourceBlock = sources.take(8).joinToString("\n\n") { src ->
+            "SOURCE TITLE: ${src.title}\nTYPE: ${src.sourceType}\nCONTENT:\n${src.content.take(4500)}"
+        }
+        val sys = if (strictSourceOnly) {
+            "You are ExamMate NotebookLM analyst. Answer STRICTLY from the provided sources only. Cite supporting titles in brackets like [Source Title]. If the answer is not in the sources, say clearly that it is not found in the selected sources."
+        } else {
+            "You are ExamMate NotebookLM analyst. Prioritize the provided sources and cite them in brackets like [Source Title]. You may add concise helpful context clearly marked as general explanation."
+        }
+        val primary = createModel(MODEL_HYDROGEN, ThinkingLevel.LOW, systemInstructionText = sys)
+        val fallback = createModel(MODEL_FLASH_LITE, ThinkingLevel.MINIMAL, systemInstructionText = sys)
+        val fullPrompt = "SOURCES:\n$sourceBlock\n\nQUESTION: $question"
+
+        return runWithFallback(
+            primary = primary,
+            fallback = fallback,
+            primaryName = MODEL_HYDROGEN,
+            fallbackName = MODEL_FLASH_LITE,
+            preferredModel = preferredModel,
+            onQuotaOrOutage = {
+                val res = referenceExplainer.buildSourceExplainer(question, sources, strictSourceOnly)
+                onChunk(res.text)
+                res
+            }
+        ) { model, modelName ->
+            val buffer = StringBuilder()
+            model.generateContentStream(fullPrompt).collect { chunk ->
+                val delta = chunk.text
+                if (!delta.isNullOrEmpty()) {
+                    buffer.append(delta)
+                    onChunk(buffer.toString())
+                }
+            }
+            val text = buffer.toString().trim()
+            if (text.isBlank()) throw IllegalStateException("Empty notebook synthesis.")
+            AiReplyResult(text = text, modelUsed = modelName, citedSourceTitles = sources.map { it.title }.distinct())
+        }
+    }
+
+    suspend fun generateNotebookArtifact(
+        notebookTitle: String,
+        outputType: String,
+        sources: List<NotebookSource>,
+        preferredModel: String,
+        onChunk: (String) -> Unit
+    ): AiReplyResult {
+        val sourceBlock = sources.take(8).joinToString("\n\n") { "[${it.title}]\n${it.content.take(4000)}" }
+        val instruction = when (outputType) {
+            "STUDY_GUIDE" -> "Create a high-yield exam-ready Study Guide with key takeaways, definitions, formulas, and a self-check checklist."
+            "NOTES" -> "Create crisp, structured revision notes with headings, bullet points, and highlighted concepts."
+            "GLOSSARY" -> "Extract an alphabetical glossary of essential terms and concise accurate definitions."
+            "MIND_MAP" -> "Create a clear hierarchical text mind map connecting core concepts and subtopics."
+            "WORKSHEET" -> "Create a practice worksheet with Fill-in-the-Blanks, Short Answer, and a separate Answer Key at the bottom."
+            else -> "Create an executive summary covering key concepts, facts, and exam takeaways."
+        }
+        val prompt = "Notebook: $notebookTitle\nTask: $instruction\nCite source titles like [Title].\n\nSOURCES:\n$sourceBlock"
+        return runWithFallback(
+            primary = primaryChatModel,
+            fallback = fallbackChatModel,
+            primaryName = MODEL_HYDROGEN,
+            fallbackName = MODEL_FLASH_LITE,
+            preferredModel = preferredModel,
+            onQuotaOrOutage = {
+                val res = referenceExplainer.buildNotebookArtifact(notebookTitle, outputType, sources)
+                onChunk(res.text)
+                res
+            }
+        ) { model, modelName ->
+            val buffer = StringBuilder()
+            model.generateContentStream(prompt).collect { chunk ->
+                val delta = chunk.text
+                if (!delta.isNullOrEmpty()) {
+                    buffer.append(delta)
+                    onChunk(buffer.toString())
+                }
+            }
+            val text = buffer.toString().trim()
+            if (text.isBlank()) throw IllegalStateException("Empty studio output.")
+            AiReplyResult(text = text, modelUsed = modelName, citedSourceTitles = sources.map { it.title }.distinct())
+        }
+    }
+
+    suspend fun runStudyTool(
+        toolTitle: String,
+        toolDescription: String,
+        topic: String,
+        extraNotes: String,
+        preferredModel: String,
+        onChunk: (String) -> Unit
+    ): AiReplyResult {
+        val prompt = buildString {
+            appendLine("Tool: $toolTitle ($toolDescription)")
+            appendLine("Topic: $topic")
+            if (extraNotes.isNotBlank()) appendLine("\nProvided notes / text:\n$extraNotes")
+            appendLine("\nProduce a crisp, high-quality, exam-ready educational output.")
+        }
+        return runWithFallback(
+            primary = primaryChatModel,
+            fallback = fallbackChatModel,
+            primaryName = MODEL_HYDROGEN,
+            fallbackName = MODEL_FLASH_LITE,
+            preferredModel = preferredModel,
+            onQuotaOrOutage = {
+                val res = referenceExplainer.runStudyToolFallback(toolTitle, topic, extraNotes)
+                onChunk(res.text)
+                res
+            }
+        ) { model, modelName ->
+            val buffer = StringBuilder()
+            model.generateContentStream(prompt).collect { chunk ->
+                val delta = chunk.text
+                if (!delta.isNullOrEmpty()) {
+                    buffer.append(delta)
+                    onChunk(buffer.toString())
+                }
+            }
+            val text = buffer.toString().trim()
+            if (text.isBlank()) throw IllegalStateException("Empty study tool output.")
+            AiReplyResult(text = text, modelUsed = modelName)
+        }
+    }
+
+    suspend fun generateFlashcards(
+        topic: String,
+        subject: String,
+        sourceNotes: String,
+        count: Int = 6,
+        preferredModel: String = "AUTO"
+    ): List<GeneratedFlashcardDraft> {
+        val prompt = buildString {
+            appendLine("Generate $count active-recall flashcards for Subject: $subject, Topic: $topic.")
+            if (sourceNotes.isNotBlank()) appendLine("Ground the cards in these notes:\n${sourceNotes.take(6000)}")
+        }
+        return runWithFallback(primaryFlashcardModel, fallbackFlashcardModel, MODEL_HYDROGEN, MODEL_FLASH_LITE, preferredModel) { model, _ ->
+            val buffer = StringBuilder()
+            model.generateContentStream(prompt).collect { chunk ->
+                buffer.append(chunk.text.orEmpty())
+            }
+            val json = JSONObject(buffer.toString())
+            val arr = json.getJSONArray("cards")
+            (0 until arr.length()).map { idx ->
+                val o = arr.getJSONObject(idx)
+                GeneratedFlashcardDraft(
+                    question = o.getString("question"),
+                    answer = o.getString("answer"),
+                    difficulty = o.optString("difficulty", "MEDIUM")
+                )
+            }
+        }
+    }
+
+    suspend fun generateQuiz(
+        topic: String,
+        subject: String,
+        sourceNotes: String,
+        count: Int = 5,
+        preferredModel: String = "AUTO"
+    ): List<GeneratedQuizQuestion> {
+        val prompt = buildString {
+            appendLine("Generate $count rigorous multiple-choice questions for Subject: $subject, Topic: $topic.")
+            appendLine("Each question must have exactly 4 plausible options, correctIndex 0..3, and a concise explanation.")
+            if (sourceNotes.isNotBlank()) appendLine("Prioritize these notebook notes:\n${sourceNotes.take(7000)}")
+        }
+        return runWithFallback(primaryQuizModel, fallbackQuizModel, MODEL_HYDROGEN, MODEL_FLASH_LITE, preferredModel) { model, _ ->
+            val buffer = StringBuilder()
+            model.generateContentStream(prompt).collect { chunk ->
+                buffer.append(chunk.text.orEmpty())
+            }
+            val json = JSONObject(buffer.toString())
+            val arr = json.getJSONArray("questions")
+            (0 until arr.length()).map { idx ->
+                val o = arr.getJSONObject(idx)
+                val optsArr = o.getJSONArray("options")
+                val opts = (0 until optsArr.length()).map { optsArr.getString(it) }
+                GeneratedQuizQuestion(
+                    question = o.getString("question"),
+                    options = opts,
+                    correctIndex = o.optInt("correctIndex", 0).coerceIn(0, (opts.size - 1).coerceAtLeast(0)),
+                    explanation = o.optString("explanation", "")
+                )
+            }
+        }
+    }
+
+    suspend fun summarizeTranscript(
+        title: String,
+        transcript: String,
+        preferredModel: String = "AUTO"
+    ): AiReplyResult {
+        val prompt = "Summarize this YouTube lecture titled \"$title\" into crisp key takeaways, concepts, and revision bullets:\n\n${transcript.take(10000)}"
+        return runWithFallback(
+            primary = primaryChatModel,
+            fallback = fallbackChatModel,
+            primaryName = MODEL_HYDROGEN,
+            fallbackName = MODEL_FLASH_LITE,
+            preferredModel = preferredModel,
+            onQuotaOrOutage = {
+                referenceExplainer.summarizeTranscriptFallback(title, transcript)
+            }
+        ) { model, modelName ->
+            val buffer = StringBuilder()
+            model.generateContentStream(prompt).collect { chunk ->
+                buffer.append(chunk.text.orEmpty())
+            }
+            val text = buffer.toString().trim()
+            if (text.isBlank()) throw IllegalStateException("Empty summary returned.")
+            AiReplyResult(text = text, modelUsed = modelName)
+        }
+    }
+}

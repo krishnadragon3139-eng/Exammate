@@ -1,42 +1,47 @@
 package com.example.ui.viewmodel
 
+import android.graphics.Bitmap
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.example.ai.LocalStudyIntelligenceEngine
-import com.example.data.local.ChatMessageEntity
-import com.example.data.local.ConversationEntity
-import com.example.data.local.FlashcardEntity
-import com.example.data.local.LocalExamMateRepository
-import com.example.data.local.MemoryEntity
-import com.example.data.local.NotebookEntity
-import com.example.data.local.NotebookOutputEntity
-import com.example.data.local.NotebookSourceEntity
-import com.example.data.local.ProfileEntity
-import com.example.data.local.ProjectEntity
-import com.example.data.local.QuizRecordEntity
-import com.example.data.local.StudySessionEntity
-import com.example.data.local.StudyTaskEntity
-import com.example.data.local.YoutubeItemEntity
+import com.example.ai.ExamMateAiEngine
+import com.example.data.model.ChatMessage
+import com.example.data.model.Conversation
 import com.example.data.model.CurriculumCatalog
+import com.example.data.model.Flashcard
 import com.example.data.model.GeneratedQuizQuestion
-import kotlinx.coroutines.Dispatchers
+import com.example.data.model.MemoryItem
+import com.example.data.model.Notebook
+import com.example.data.model.NotebookOutput
+import com.example.data.model.NotebookSource
+import com.example.data.model.Project
+import com.example.data.model.QuizRecord
+import com.example.data.model.StudySession
+import com.example.data.model.StudyTask
+import com.example.data.model.UserProfile
+import com.example.data.model.YoutubeStudyItem
+import com.example.data.repository.ExamMateRepository
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 data class QuizSessionState(
     val title: String = "",
     val subject: String = "General",
-    val examName: String = "Offline Practice",
+    val examName: String = "Gemini Practice",
     val questions: List<GeneratedQuizQuestion> = emptyList(),
     val currentIndex: Int = 0,
     val selectedAnswers: Map<Int, Int> = emptyMap(),
@@ -45,51 +50,60 @@ data class QuizSessionState(
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ExamMateViewModel(
-    private val repo: LocalExamMateRepository
+    private val uid: String,
+    private val displayName: String,
+    private val repo: ExamMateRepository,
+    private val ai: ExamMateAiEngine = ExamMateAiEngine()
 ) : ViewModel() {
 
-    // Reactive Room streams (100% private, on-device, zero login)
-    val profile: StateFlow<ProfileEntity> = repo.profile
-        .map { it ?: ProfileEntity() }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ProfileEntity())
+    private val tag = "ExamMateViewModel"
 
-    val projects: StateFlow<List<ProjectEntity>> = repo.projects
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    init {
+        viewModelScope.launch {
+            repo.ensureProfileExists(displayName)
+        }
+    }
 
-    val conversations: StateFlow<List<ConversationEntity>> = repo.conversations
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private fun <T> Flow<List<T>>.safeListState(): StateFlow<List<T>> =
+        this.catch { error ->
+            val fsErr = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (fsErr == null && error is CancellationException) throw error
+            val root = fsErr ?: error
+            Log.e(tag, "Cloud stream error: ${root.message}", root)
+            _snackbarMessage.value = root.message ?: "Cloud sync error"
+            emit(emptyList())
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val notebooks: StateFlow<List<NotebookEntity>> = repo.notebooks
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val profile: StateFlow<UserProfile> = repo.observeProfile(uid)
+        .map { it ?: UserProfile(userId = uid, name = displayName.ifBlank { "Scholar" }) }
+        .catch { error ->
+            val fsErr = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (fsErr == null && error is CancellationException) throw error
+            emit(UserProfile(userId = uid, name = displayName.ifBlank { "Scholar" }))
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserProfile(userId = uid, name = displayName.ifBlank { "Scholar" }))
 
-    val allSources: StateFlow<List<NotebookSourceEntity>> = repo.allSources
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val projects: StateFlow<List<Project>> = repo.observeProjects(uid).safeListState()
+    val conversations: StateFlow<List<Conversation>> = repo.observeConversations(uid).safeListState()
+    val notebooks: StateFlow<List<Notebook>> = repo.observeNotebooks(uid).safeListState()
+    val flashcards: StateFlow<List<Flashcard>> = repo.observeFlashcards(uid).safeListState()
+    val quizzes: StateFlow<List<QuizRecord>> = repo.observeQuizzes(uid).safeListState()
+    val tasks: StateFlow<List<StudyTask>> = repo.observeTasks(uid).safeListState()
+    val memories: StateFlow<List<MemoryItem>> = repo.observeMemories(uid).safeListState()
+    val sessions: StateFlow<List<StudySession>> = repo.observeSessions(uid).safeListState()
+    val youtubeItems: StateFlow<List<YoutubeStudyItem>> = repo.observeYoutubeItems(uid).safeListState()
 
-    val flashcards: StateFlow<List<FlashcardEntity>> = repo.flashcards
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    // Active Chat State
+    private val _activeConversationId = MutableStateFlow<String?>(null)
+    val activeConversationId: StateFlow<String?> = _activeConversationId.asStateFlow()
 
-    val quizzes: StateFlow<List<QuizRecordEntity>> = repo.quizzes
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    val tasks: StateFlow<List<StudyTaskEntity>> = repo.tasks
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    val memories: StateFlow<List<MemoryEntity>> = repo.memories
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    val sessions: StateFlow<List<StudySessionEntity>> = repo.sessions
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    val youtubeItems: StateFlow<List<YoutubeItemEntity>> = repo.youtubeItems
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    // Active selections
-    private val _activeConversationId = MutableStateFlow<Long?>(null)
-    val activeConversationId: StateFlow<Long?> = _activeConversationId.asStateFlow()
-
-    val activeMessages: StateFlow<List<ChatMessageEntity>> = _activeConversationId
-        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else repo.observeMessages(id) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val activeMessages: StateFlow<List<ChatMessage>> = _activeConversationId
+        .flatMapLatest { id -> if (id.isNullOrBlank()) flowOf(emptyList()) else repo.observeMessages(uid, id) }
+        .safeListState()
 
     private val _activeChatMode = MutableStateFlow("GENERAL_AI")
     val activeChatMode: StateFlow<String> = _activeChatMode.asStateFlow()
@@ -97,16 +111,23 @@ class ExamMateViewModel(
     private val _chatBusy = MutableStateFlow(false)
     val chatBusy: StateFlow<Boolean> = _chatBusy.asStateFlow()
 
-    private val _activeNotebookId = MutableStateFlow<Long?>(null)
-    val activeNotebookId: StateFlow<Long?> = _activeNotebookId.asStateFlow()
+    private val _streamingChatText = MutableStateFlow("")
+    val streamingChatText: StateFlow<String> = _streamingChatText.asStateFlow()
 
-    val activeSources: StateFlow<List<NotebookSourceEntity>> = _activeNotebookId
-        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else repo.observeSources(id) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val _chatError = MutableStateFlow<String?>(null)
+    val chatError: StateFlow<String?> = _chatError.asStateFlow()
 
-    val activeOutputs: StateFlow<List<NotebookOutputEntity>> = _activeNotebookId
-        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else repo.observeOutputs(id) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    // Active Notebook State
+    private val _activeNotebookId = MutableStateFlow<String?>(null)
+    val activeNotebookId: StateFlow<String?> = _activeNotebookId.asStateFlow()
+
+    val activeSources: StateFlow<List<NotebookSource>> = _activeNotebookId
+        .flatMapLatest { id -> if (id.isNullOrBlank()) flowOf(emptyList()) else repo.observeSources(uid, id) }
+        .safeListState()
+
+    val activeOutputs: StateFlow<List<NotebookOutput>> = _activeNotebookId
+        .flatMapLatest { id -> if (id.isNullOrBlank()) flowOf(emptyList()) else repo.observeOutputs(uid, id) }
+        .safeListState()
 
     private val _notebookBusy = MutableStateFlow(false)
     val notebookBusy: StateFlow<Boolean> = _notebookBusy.asStateFlow()
@@ -117,11 +138,15 @@ class ExamMateViewModel(
     private val _notebookCitations = MutableStateFlow<List<String>>(emptyList())
     val notebookCitations: StateFlow<List<String>> = _notebookCitations.asStateFlow()
 
+    // Study Tools & Quiz State
     private val _toolBusy = MutableStateFlow(false)
     val toolBusy: StateFlow<Boolean> = _toolBusy.asStateFlow()
 
     private val _toolResult = MutableStateFlow("")
     val toolResult: StateFlow<String> = _toolResult.asStateFlow()
+
+    private val _quizBusy = MutableStateFlow(false)
+    val quizBusy: StateFlow<Boolean> = _quizBusy.asStateFlow()
 
     private val _quizState = MutableStateFlow<QuizSessionState?>(null)
     val quizState: StateFlow<QuizSessionState?> = _quizState.asStateFlow()
@@ -129,15 +154,11 @@ class ExamMateViewModel(
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
 
-    fun consumeSnackbar() {
-        _snackbarMessage.value = null
-    }
+    fun consumeSnackbar() { _snackbarMessage.value = null }
+    fun showMessage(msg: String) { _snackbarMessage.value = msg }
+    fun clearChatError() { _chatError.value = null }
 
-    fun showMessage(msg: String) {
-        _snackbarMessage.value = msg
-    }
-
-    // --- Profile & Theme (optional, zero email/login) ---
+    // --- Profile ---
     fun updateProfile(
         name: String,
         country: String,
@@ -147,26 +168,32 @@ class ExamMateViewModel(
         learningStyle: String,
         examGoals: List<String>,
         subjects: List<String>,
+        defaultModel: String,
         themeMode: String,
         memoryEnabled: Boolean
     ) {
         viewModelScope.launch {
             repo.saveProfile(
-                ProfileEntity(
-                    id = 1,
-                    name = name.trim().ifBlank { "Scholar" },
+                UserProfile(
+                    userId = uid,
+                    name = name,
                     country = country,
                     language = language,
                     educationLevel = educationLevel,
-                    gradeOrCourse = gradeOrCourse.trim(),
+                    gradeOrCourse = gradeOrCourse,
                     learningStyle = learningStyle,
-                    examGoalsCsv = examGoals.joinToString(","),
-                    subjectsCsv = subjects.joinToString(","),
+                    examGoals = examGoals,
+                    subjects = subjects,
+                    onboardingCompleted = true,
+                    defaultModel = defaultModel,
                     themeMode = themeMode,
                     memoryEnabled = memoryEnabled
                 )
-            )
-            _snackbarMessage.value = "Preferences saved privately on this device"
+            ).onSuccess {
+                _snackbarMessage.value = "Synced profile to cloud"
+            }.onFailure {
+                _snackbarMessage.value = it.localizedMessage ?: "Failed to save profile"
+            }
         }
     }
 
@@ -176,92 +203,122 @@ class ExamMateViewModel(
         }
     }
 
+    fun setDefaultModel(model: String) {
+        viewModelScope.launch {
+            repo.saveProfile(profile.value.copy(defaultModel = model))
+                .onSuccess { _snackbarMessage.value = "Default Gemini model: $model" }
+        }
+    }
+
     fun toggleMemoryEnabled(enabled: Boolean) {
         viewModelScope.launch {
             repo.saveProfile(profile.value.copy(memoryEnabled = enabled))
         }
     }
 
-    // --- Offline Tutor Chat ---
-    fun setChatMode(modeId: String) {
-        _activeChatMode.value = modeId
-    }
+    // --- Gemini AI Streaming Chat ---
+    fun setChatMode(modeId: String) { _activeChatMode.value = modeId }
 
     fun startNewChat() {
         _activeConversationId.value = null
+        _streamingChatText.value = ""
+        _chatError.value = null
     }
 
-    fun selectConversation(conv: ConversationEntity) {
+    fun selectConversation(conv: Conversation) {
         _activeConversationId.value = conv.id
         _activeChatMode.value = conv.mode
+        _streamingChatText.value = ""
+        _chatError.value = null
     }
 
-    fun togglePinConversation(conv: ConversationEntity) {
-        viewModelScope.launch {
-            repo.togglePinConversation(conv.id, !conv.pinned)
-        }
+    fun togglePinConversation(conv: Conversation) {
+        viewModelScope.launch { repo.togglePinConversation(conv.id, !conv.pinned) }
     }
 
-    fun deleteConversation(id: Long) {
+    fun deleteConversation(id: String) {
         viewModelScope.launch {
             if (_activeConversationId.value == id) _activeConversationId.value = null
             repo.deleteConversation(id)
         }
     }
 
-    fun sendChatMessage(rawPrompt: String) {
+    fun sendChatMessage(rawPrompt: String, attachedImage: Bitmap? = null) {
         val prompt = rawPrompt.trim()
-        if (prompt.isBlank() || _chatBusy.value) return
+        if ((prompt.isBlank() && attachedImage == null) || _chatBusy.value) return
+        val finalPrompt = prompt.ifBlank { "Explain and solve everything shown in this image step by step." }
         val modeId = _activeChatMode.value
-        val subjects = profile.value.subjectsCsv.split(",").map { it.trim() }.filter { it.isNotBlank() }
-        val sourcesSnapshot = allSources.value
+        val curProfile = profile.value
+        val historySnapshot = activeMessages.value
+        val sourcesSnapshot = activeSources.value
+        val memoryContext = if (curProfile.memoryEnabled) {
+            buildString {
+                appendLine("Student Level: ${curProfile.gradeOrCourse} (${curProfile.country}), Learning Style: ${curProfile.learningStyle}")
+                if (curProfile.subjects.isNotEmpty()) appendLine("Subjects: ${curProfile.subjects.joinToString(", ")}")
+                memories.value.take(8).forEach { appendLine("- [${it.layer}] ${it.content}") }
+            }
+        } else ""
 
         viewModelScope.launch {
             _chatBusy.value = true
+            _chatError.value = null
+            _streamingChatText.value = ""
             try {
                 val convId = _activeConversationId.value ?: run {
-                    val created = repo.createConversation(
-                        title = prompt.take(44),
-                        mode = modeId
-                    )
+                    val created = repo.createConversation(finalPrompt.take(48), modeId).getOrThrow()
                     _activeConversationId.value = created
                     created
                 }
-                val isFirst = activeMessages.value.isEmpty()
+                val isFirst = historySnapshot.isEmpty()
                 repo.appendMessage(
                     conversationId = convId,
                     role = "user",
-                    text = prompt,
+                    text = finalPrompt,
                     mode = modeId,
-                    engineBadge = "You",
-                    newTitle = if (isFirst) prompt.take(44) else null
-                )
+                    modelUsed = "user",
+                    newTitle = if (isFirst) finalPrompt.take(48) else null
+                ).getOrThrow()
 
-                val result = withContext(Dispatchers.IO) {
-                    LocalStudyIntelligenceEngine.answerTutorPromptWithPublicFallback(
-                        prompt = prompt,
-                        modeId = modeId,
-                        allSources = sourcesSnapshot,
-                        subjects = subjects
-                    )
-                }
+                val reply = ai.streamChatReply(
+                    prompt = finalPrompt,
+                    modeId = modeId,
+                    historyMessages = historySnapshot,
+                    memoryContext = memoryContext,
+                    sourcesContext = sourcesSnapshot,
+                    preferredModel = curProfile.defaultModel,
+                    imageBitmap = attachedImage,
+                    onChunk = { partial -> _streamingChatText.value = partial }
+                )
 
                 repo.appendMessage(
                     conversationId = convId,
-                    role = "assistant",
-                    text = result.answer,
+                    role = "model",
+                    text = reply.text,
                     mode = modeId,
-                    engineBadge = result.engineBadge,
-                    citations = result.citations
-                )
+                    modelUsed = reply.modelUsed,
+                    citations = reply.citedSourceTitles
+                ).getOrThrow()
+                _streamingChatText.value = ""
+            } catch (e: TimeoutCancellationException) {
+                Log.e(tag, "Gemini chat timed out", e)
+                _chatError.value = "Gemini request timed out. Please try again."
+                _snackbarMessage.value = "Gemini request timed out."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(tag, "Gemini chat failed", e)
+                val msg = e.localizedMessage ?: "Gemini request failed. Check network or App Check."
+                _chatError.value = msg
+                _snackbarMessage.value = msg
             } finally {
                 _chatBusy.value = false
+                _streamingChatText.value = ""
             }
         }
     }
 
-    // --- Offline NotebookLM Workspace ---
-    fun selectNotebook(notebookId: Long?) {
+    // --- Cloud Notebooks + Gemini NotebookLM ---
+    fun selectNotebook(notebookId: String?) {
         _activeNotebookId.value = notebookId
         _notebookAnswer.value = ""
         _notebookCitations.value = emptyList()
@@ -270,276 +327,274 @@ class ExamMateViewModel(
     fun createNotebook(title: String, subject: String, level: String, description: String) {
         if (title.isBlank()) return
         viewModelScope.launch {
-            val id = repo.createNotebook(title, subject, level, description)
-            _activeNotebookId.value = id
-            _snackbarMessage.value = "Notebook created locally"
+            repo.createNotebook(title, subject, level, description)
+                .onSuccess { id ->
+                    _activeNotebookId.value = id
+                    _snackbarMessage.value = "Notebook created in cloud"
+                }
+                .onFailure { _snackbarMessage.value = it.localizedMessage ?: "Failed to create notebook" }
         }
     }
 
-    fun deleteNotebook(id: Long) {
+    fun deleteNotebook(id: String) {
         viewModelScope.launch {
             if (_activeNotebookId.value == id) _activeNotebookId.value = null
             repo.deleteNotebook(id)
-            _snackbarMessage.value = "Notebook removed"
         }
     }
 
-    fun addSource(notebookId: Long, title: String, sourceType: String, content: String, referenceUrl: String? = null) {
-        if (content.isBlank()) {
-            _snackbarMessage.value = "Source content cannot be empty"
-            return
-        }
+    fun addSource(notebookId: String, title: String, sourceType: String, content: String, referenceUrl: String?) {
+        if (content.isBlank()) return
         viewModelScope.launch {
             repo.addSource(notebookId, title, sourceType, content, referenceUrl)
-            _snackbarMessage.value = "Source indexed offline"
+                .onSuccess { _snackbarMessage.value = "Source synced to cloud" }
+                .onFailure { _snackbarMessage.value = it.localizedMessage ?: "Failed to save source" }
         }
     }
 
-    fun deleteSource(notebookId: Long, sourceId: Long) {
-        viewModelScope.launch {
-            repo.deleteSource(notebookId, sourceId)
-        }
+    fun deleteSource(notebookId: String, sourceId: String) {
+        viewModelScope.launch { repo.deleteSource(notebookId, sourceId) }
     }
 
     fun askNotebook(question: String, strictSourceOnly: Boolean) {
         val clean = question.trim()
+        val sources = activeSources.value
         if (clean.isBlank() || _notebookBusy.value) return
-        val sources = activeSources.value
-        viewModelScope.launch {
-            _notebookBusy.value = true
-            try {
-                val res = withContext(Dispatchers.Default) {
-                    LocalStudyIntelligenceEngine.answerFromSources(clean, sources, strictSourceOnly)
-                }
-                _notebookAnswer.value = res.answer
-                _notebookCitations.value = res.citations
-            } finally {
-                _notebookBusy.value = false
-            }
-        }
-    }
-
-    fun generateNotebookOutput(notebook: NotebookEntity, outputType: String) {
-        val sources = activeSources.value
         if (sources.isEmpty()) {
             _snackbarMessage.value = "Add at least one source first"
             return
         }
         viewModelScope.launch {
             _notebookBusy.value = true
+            _notebookAnswer.value = ""
             try {
-                val combined = sources.joinToString("\n\n") { "${it.title}\n${it.content}" }
-                val (label, content) = withContext(Dispatchers.Default) {
-                    when (outputType) {
-                        "SUMMARY" -> "Executive Summary" to LocalStudyIntelligenceEngine.summarizeSources(sources, "${notebook.title} — Summary")
-                        "STUDY_GUIDE" -> "Study Guide" to buildStudyGuide(notebook.title, sources)
-                        "GLOSSARY" -> "Key Glossary" to formatGlossary(LocalStudyIntelligenceEngine.extractGlossary(combined))
-                        "MIND_MAP" -> "Concept Mind Map" to LocalStudyIntelligenceEngine.buildMindMap(notebook.title, combined)
-                        "WORKSHEET" -> "Practice Worksheet" to LocalStudyIntelligenceEngine.buildWorksheet(notebook.title, combined)
-                        "NOTES" -> "Structured Notes" to LocalStudyIntelligenceEngine.runStudyTool("NOTES", "Structured Notes", notebook.title, combined)
-                        else -> "Summary" to LocalStudyIntelligenceEngine.summarizeSources(sources, notebook.title)
-                    }
-                }
-                repo.saveOutput(notebook.id, "${notebook.title} — $label", outputType, content)
-                _notebookAnswer.value = content
-                _notebookCitations.value = sources.map { it.title }.distinct()
-                _snackbarMessage.value = "$label saved offline"
+                val res = ai.answerFromSources(
+                    question = clean,
+                    sources = sources,
+                    strictSourceOnly = strictSourceOnly,
+                    preferredModel = profile.value.defaultModel,
+                    onChunk = { _notebookAnswer.value = it }
+                )
+                _notebookAnswer.value = res.text
+                _notebookCitations.value = res.citedSourceTitles
+            } catch (e: TimeoutCancellationException) {
+                _snackbarMessage.value = "Notebook synthesis timed out."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(tag, "Notebook Q&A failed", e)
+                _snackbarMessage.value = e.localizedMessage ?: "Notebook Q&A failed"
             } finally {
                 _notebookBusy.value = false
             }
         }
     }
 
-    fun deleteNotebookOutput(id: Long) {
-        viewModelScope.launch {
-            repo.deleteOutput(id)
-        }
-    }
-
-    fun buildFlashcardsFromNotebook(notebook: NotebookEntity, count: Int = 6) {
+    fun generateNotebookOutput(notebook: Notebook, outputType: String) {
         val sources = activeSources.value
-        if (sources.isEmpty()) {
-            _snackbarMessage.value = "Add sources to generate flashcards"
+        if (sources.isEmpty() || _notebookBusy.value) {
+            if (sources.isEmpty()) _snackbarMessage.value = "Add at least one source first"
             return
         }
         viewModelScope.launch {
-            val combined = sources.joinToString("\n\n") { it.content }
-            val drafts = withContext(Dispatchers.Default) {
-                LocalStudyIntelligenceEngine.generateFlashcardsFromText(notebook.title, combined, count)
-            }
-            drafts.forEach { d ->
-                repo.addFlashcard(
-                    topic = notebook.title,
-                    subject = notebook.subject,
-                    question = d.question,
-                    answer = d.answer,
-                    difficulty = d.difficulty,
-                    sourceRef = "Notebook: ${notebook.title}"
+            _notebookBusy.value = true
+            _notebookAnswer.value = ""
+            try {
+                val res = ai.generateNotebookArtifact(
+                    notebookTitle = notebook.title,
+                    outputType = outputType,
+                    sources = sources,
+                    preferredModel = profile.value.defaultModel,
+                    onChunk = { _notebookAnswer.value = it }
                 )
+                val safeType = if (outputType == "SUMMARY") "NOTES" else outputType
+                val label = outputType.replace('_', ' ')
+                repo.saveOutput(notebook.id, "${notebook.title} — $label", safeType, res.text, res.modelUsed)
+                _notebookAnswer.value = res.text
+                _notebookCitations.value = res.citedSourceTitles
+                _snackbarMessage.value = "$label saved to cloud!"
+            } catch (e: TimeoutCancellationException) {
+                _snackbarMessage.value = "Generation timed out."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(tag, "Notebook output failed", e)
+                _snackbarMessage.value = e.localizedMessage ?: "Notebook generation failed"
+            } finally {
+                _notebookBusy.value = false
             }
-            _snackbarMessage.value = "Saved ${drafts.size} flashcards to Study Hub!"
         }
     }
 
-    fun launchQuizFromNotebook(notebook: NotebookEntity, count: Int = 5) {
+    fun deleteNotebookOutput(notebookId: String, outputId: String) {
+        viewModelScope.launch { repo.deleteOutput(notebookId, outputId) }
+    }
+
+    fun buildFlashcardsFromNotebook(notebook: Notebook, count: Int = 6) {
         val sources = activeSources.value
         if (sources.isEmpty()) {
-            _snackbarMessage.value = "Add sources to build a quiz"
+            _snackbarMessage.value = "Add sources first"
             return
         }
         viewModelScope.launch {
-            val combined = sources.joinToString("\n\n") { it.content }
-            val questions = withContext(Dispatchers.Default) {
-                LocalStudyIntelligenceEngine.generateQuizFromText(notebook.title, combined, count)
+            _notebookBusy.value = true
+            try {
+                val combined = sources.joinToString("\n\n") { "[${it.title}]\n${it.content}" }
+                val drafts = ai.generateFlashcards(notebook.title, notebook.subject, combined, count, profile.value.defaultModel)
+                drafts.forEach { d ->
+                    repo.addFlashcard(notebook.title, notebook.subject, d.question, d.answer, d.difficulty, "Notebook: ${notebook.title}", notebook.id)
+                }
+                _snackbarMessage.value = "Saved ${drafts.size} Gemini flashcards!"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(tag, "Notebook flashcards failed", e)
+                _snackbarMessage.value = e.localizedMessage ?: "Flashcard generation failed"
+            } finally {
+                _notebookBusy.value = false
             }
-            _quizState.value = QuizSessionState(
-                title = "${notebook.title} Check",
-                subject = notebook.subject,
-                examName = "Offline Notebook Quiz",
-                questions = questions
-            )
-            _snackbarMessage.value = "Quiz ready — open Study → Quiz!"
         }
     }
 
-    private fun buildStudyGuide(title: String, sources: List<NotebookSourceEntity>): String {
-        val combined = sources.joinToString("\n\n") { it.content }
-        val summary = LocalStudyIntelligenceEngine.summarizeText(combined, true, 6)
-        val glossary = LocalStudyIntelligenceEngine.extractGlossary(combined).take(6)
-        return buildString {
-            appendLine("# Exam-Ready Study Guide: $title")
-            appendLine("*(Synthesized strictly offline • 0 API Calls)*")
-            appendLine()
-            appendLine("## 1. Core Takeaways")
-            appendLine(summary)
-            appendLine()
-            if (glossary.isNotEmpty()) {
-                appendLine("## 2. High-Yield Terms")
-                glossary.forEach { (term, def) -> appendLine("• **$term**: $def") }
-                appendLine()
+    fun launchQuizFromNotebook(notebook: Notebook, count: Int = 5) {
+        val sources = activeSources.value
+        if (sources.isEmpty()) {
+            _snackbarMessage.value = "Add sources first"
+            return
+        }
+        viewModelScope.launch {
+            _quizBusy.value = true
+            try {
+                val combined = sources.joinToString("\n\n") { "[${it.title}]\n${it.content}" }
+                val questions = ai.generateQuiz(notebook.title, notebook.subject, combined, count, profile.value.defaultModel)
+                _quizState.value = QuizSessionState(
+                    title = "${notebook.title} Quiz",
+                    subject = notebook.subject,
+                    examName = "Gemini Notebook Quiz",
+                    questions = questions
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(tag, "Notebook quiz failed", e)
+                _snackbarMessage.value = e.localizedMessage ?: "Quiz generation failed"
+            } finally {
+                _quizBusy.value = false
             }
-            appendLine("## 3. Self-Check Revision Checklist")
-            appendLine("☐ Recall the main definitions without looking at sources.")
-            appendLine("☐ Explain one cause-effect link in your own words.")
-            appendLine("☐ Solve 3 practice prompts or generate a Quiz from this notebook.")
         }
     }
-
-    private fun formatGlossary(items: List<Pair<String, String>>): String =
-        if (items.isEmpty()) "No explicit term definitions detected yet. Add notes containing `Term: definition` or `Term is ...` lines."
-        else items.joinToString("\n\n") { (term, def) -> "• **$term**: $def" }
 
     // --- Study Tools ---
     fun runStudyTool(toolId: String, topic: String, extraText: String) {
-        val cleanTopic = topic.trim()
-        if (cleanTopic.isBlank() && extraText.isBlank()) {
-            _snackbarMessage.value = "Enter a topic or paste study text"
-            return
-        }
-        val toolInfo = CurriculumCatalog.studyTools.firstOrNull { it.id == toolId }
-        val toolTitle = toolInfo?.title ?: "Study Tool"
+        if ((topic.isBlank() && extraText.isBlank()) || _toolBusy.value) return
+        val info = CurriculumCatalog.studyTools.firstOrNull { it.id == toolId }
         viewModelScope.launch {
             _toolBusy.value = true
+            _toolResult.value = ""
             try {
-                val output = withContext(Dispatchers.Default) {
-                    LocalStudyIntelligenceEngine.runStudyTool(toolId, toolTitle, cleanTopic.ifBlank { "My Notes" }, extraText)
-                }
-                _toolResult.value = output
+                val res = ai.runStudyTool(
+                    toolTitle = info?.title ?: "Study Tool",
+                    toolDescription = info?.description ?: "",
+                    topic = topic.ifBlank { "My Notes" },
+                    extraNotes = extraText,
+                    preferredModel = profile.value.defaultModel,
+                    onChunk = { _toolResult.value = it }
+                )
+                _toolResult.value = res.text
+            } catch (e: TimeoutCancellationException) {
+                _snackbarMessage.value = "Study tool timed out."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(tag, "Study tool failed", e)
+                _snackbarMessage.value = e.localizedMessage ?: "Study tool failed"
             } finally {
                 _toolBusy.value = false
             }
         }
     }
 
-    fun clearToolResult() {
-        _toolResult.value = ""
-    }
-
     // --- Flashcards ---
     fun addFlashcard(topic: String, subject: String, question: String, answer: String, difficulty: String = "MEDIUM") {
-        if (question.isBlank() || answer.isBlank()) return
         viewModelScope.launch {
             repo.addFlashcard(topic, subject, question, answer, difficulty, "Manual")
-            _snackbarMessage.value = "Flashcard saved"
+                .onSuccess { _snackbarMessage.value = "Flashcard saved to cloud" }
         }
     }
 
-    fun generateFlashcards(topic: String, subject: String, sourceNotes: String, count: Int = 6) {
-        val cleanTopic = topic.trim()
-        if (cleanTopic.isBlank() && sourceNotes.isBlank()) {
-            _snackbarMessage.value = "Enter a topic or paste notes"
-            return
-        }
+    fun generateFlashcards(topic: String, subject: String, notes: String, count: Int = 6) {
+        if (topic.isBlank() && notes.isBlank()) return
         viewModelScope.launch {
-            val drafts = withContext(Dispatchers.Default) {
-                LocalStudyIntelligenceEngine.generateFlashcardsFromText(cleanTopic.ifBlank { subject }, sourceNotes, count)
+            _toolBusy.value = true
+            try {
+                val drafts = ai.generateFlashcards(topic.ifBlank { subject }, subject, notes, count, profile.value.defaultModel)
+                drafts.forEach { d ->
+                    repo.addFlashcard(topic.ifBlank { subject }, subject, d.question, d.answer, d.difficulty, "Gemini AI")
+                }
+                _snackbarMessage.value = "Added ${drafts.size} Gemini flashcards!"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(tag, "Flashcard generation failed", e)
+                _snackbarMessage.value = e.localizedMessage ?: "Flashcard generation failed"
+            } finally {
+                _toolBusy.value = false
             }
-            drafts.forEach { d ->
-                repo.addFlashcard(
-                    topic = cleanTopic.ifBlank { subject },
-                    subject = subject,
-                    question = d.question,
-                    answer = d.answer,
-                    difficulty = d.difficulty,
-                    sourceRef = "Offline Extractor"
-                )
-            }
-            _snackbarMessage.value = "Added ${drafts.size} offline flashcards"
         }
     }
 
-    fun markFlashcard(id: Long, mastered: Boolean) {
-        viewModelScope.launch {
-            repo.reviewFlashcard(id, mastered)
-        }
+    fun markFlashcard(id: String, mastered: Boolean) {
+        viewModelScope.launch { repo.reviewFlashcard(id, mastered) }
     }
 
-    fun deleteFlashcard(id: Long) {
-        viewModelScope.launch {
-            repo.deleteFlashcard(id)
-        }
+    fun deleteFlashcard(id: String) {
+        viewModelScope.launch { repo.deleteFlashcard(id) }
     }
 
-    // --- Offline Quiz ---
-    fun startTopicQuiz(topic: String, subject: String, selectedNotebookId: Long?, count: Int = 5) {
-        val notebookSources = if (selectedNotebookId != null) {
-            allSources.value.filter { it.notebookId == selectedNotebookId }
-        } else {
-            allSources.value
-        }
-        val combinedText = notebookSources.joinToString("\n\n") { it.content }
+    // --- Quizzes ---
+    fun startTopicQuiz(topic: String, subject: String, selectedNotebookId: String?, count: Int = 5) {
+        if (_quizBusy.value) return
         val cleanTopic = topic.trim().ifBlank { subject }
         viewModelScope.launch {
-            val questions = withContext(Dispatchers.Default) {
-                LocalStudyIntelligenceEngine.generateQuizFromText(cleanTopic, combinedText, count)
+            _quizBusy.value = true
+            try {
+                val notes = if (selectedNotebookId != null && selectedNotebookId == _activeNotebookId.value) {
+                    activeSources.value.joinToString("\n\n") { it.content }
+                } else ""
+                val questions = ai.generateQuiz(cleanTopic, subject, notes, count, profile.value.defaultModel)
+                _quizState.value = QuizSessionState(
+                    title = "$cleanTopic Quiz",
+                    subject = subject,
+                    examName = "Gemini Practice",
+                    questions = questions
+                )
+            } catch (e: TimeoutCancellationException) {
+                _snackbarMessage.value = "Quiz generation timed out."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(tag, "Quiz generation failed", e)
+                _snackbarMessage.value = e.localizedMessage ?: "Quiz generation failed"
+            } finally {
+                _quizBusy.value = false
             }
-            _quizState.value = QuizSessionState(
-                title = "$cleanTopic Practice",
-                subject = subject,
-                examName = if (notebookSources.isNotEmpty()) "Offline Notebook Quiz" else "Offline Self-Check",
-                questions = questions
-            )
         }
     }
 
-    fun selectQuizAnswer(questionIndex: Int, optionIndex: Int) {
+    fun selectQuizAnswer(qIdx: Int, oIdx: Int) {
         val cur = _quizState.value ?: return
         if (cur.submitted) return
-        _quizState.value = cur.copy(selectedAnswers = cur.selectedAnswers + (questionIndex to optionIndex))
+        _quizState.value = cur.copy(selectedAnswers = cur.selectedAnswers + (qIdx to oIdx))
     }
 
     fun nextQuizQuestion() {
         val cur = _quizState.value ?: return
-        if (cur.currentIndex < cur.questions.lastIndex) {
-            _quizState.value = cur.copy(currentIndex = cur.currentIndex + 1)
-        }
+        if (cur.currentIndex < cur.questions.lastIndex) _quizState.value = cur.copy(currentIndex = cur.currentIndex + 1)
     }
 
     fun prevQuizQuestion() {
         val cur = _quizState.value ?: return
-        if (cur.currentIndex > 0) {
-            _quizState.value = cur.copy(currentIndex = cur.currentIndex - 1)
-        }
+        if (cur.currentIndex > 0) _quizState.value = cur.copy(currentIndex = cur.currentIndex - 1)
     }
 
     fun submitQuiz() {
@@ -551,107 +606,97 @@ class ExamMateViewModel(
         viewModelScope.launch {
             repo.recordQuiz(cur.title, cur.subject, cur.examName, cur.questions.size.toLong(), correct)
             repo.logSession(cur.subject, cur.title, 10L, "QUIZ")
-            _snackbarMessage.value = "Score saved locally: $correct/${cur.questions.size}"
+            _snackbarMessage.value = "Score synced: $correct/${cur.questions.size}"
         }
     }
 
-    fun closeQuiz() {
-        _quizState.value = null
-    }
+    fun closeQuiz() { _quizState.value = null }
 
     // --- Projects, Tasks, Memories, Sessions, YouTube ---
-    fun addProject(name: String, subject: String, description: String, instructions: String) {
-        if (name.isBlank()) return
-        viewModelScope.launch {
-            repo.createProject(name, subject, description, instructions)
-            _snackbarMessage.value = "Project created"
-        }
+    fun addProject(name: String, subject: String, desc: String, instructions: String) {
+        viewModelScope.launch { repo.createProject(name, subject, desc, instructions) }
     }
 
-    fun deleteProject(id: Long) {
+    fun deleteProject(id: String) {
         viewModelScope.launch { repo.deleteProject(id) }
     }
 
     fun addTask(title: String, subject: String, dueMillis: Long, type: String, priority: String, notes: String = "") {
-        if (title.isBlank()) return
         viewModelScope.launch {
             repo.addTask(title, subject, dueMillis, type, priority, notes)
-            _snackbarMessage.value = "Task added locally"
+                .onSuccess { _snackbarMessage.value = "Task synced to cloud" }
         }
     }
 
-    fun toggleTask(id: Long, completed: Boolean) {
+    fun toggleTask(id: String, completed: Boolean) {
         viewModelScope.launch { repo.toggleTask(id, completed) }
     }
 
-    fun deleteTask(id: Long) {
+    fun deleteTask(id: String) {
         viewModelScope.launch { repo.deleteTask(id) }
     }
 
     fun addMemory(layer: String, content: String) {
-        if (content.isBlank()) return
-        viewModelScope.launch {
-            repo.addMemory(layer, content)
-            _snackbarMessage.value = "Memory saved offline"
-        }
+        viewModelScope.launch { repo.addMemory(layer, content) }
     }
 
-    fun deleteMemory(id: Long) {
+    fun deleteMemory(id: String) {
         viewModelScope.launch { repo.deleteMemory(id) }
     }
 
     fun logStudySession(subject: String, topic: String, minutes: Long, type: String) {
         viewModelScope.launch {
             repo.logSession(subject, topic, minutes, type)
-            _snackbarMessage.value = "Logged ${minutes}m study session"
+                .onSuccess { _snackbarMessage.value = "Logged ${minutes}m to cloud" }
         }
     }
 
     fun addYoutubeItem(title: String, channel: String, url: String, transcript: String, notes: String) {
-        if (title.isBlank()) return
-        viewModelScope.launch {
-            repo.addYoutubeItem(title, channel, url, transcript, notes)
-            _snackbarMessage.value = "Saved YouTube lesson locally"
-        }
+        viewModelScope.launch { repo.addYoutubeItem(title, channel, url, transcript, notes) }
     }
 
-    fun summarizeYoutubeItem(item: YoutubeItemEntity) {
+    fun summarizeYoutubeItem(item: YoutubeStudyItem) {
         val text = item.transcript.ifBlank { item.notes }
         if (text.isBlank()) {
             _snackbarMessage.value = "Paste transcript or notes first"
             return
         }
         viewModelScope.launch {
-            val summary = withContext(Dispatchers.Default) {
-                LocalStudyIntelligenceEngine.summarizeText(text, bulletMode = true, maxSentences = 6)
+            try {
+                val res = ai.summarizeTranscript(item.title, text, profile.value.defaultModel)
+                repo.updateYoutubeSummary(item.id, res.text)
+                _snackbarMessage.value = "Gemini summary saved!"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(tag, "YouTube summary failed", e)
+                _snackbarMessage.value = e.localizedMessage ?: "Summary failed"
             }
-            repo.updateYoutubeSummary(item.id, summary)
-            _snackbarMessage.value = "Offline transcript summary saved!"
         }
     }
 
-    fun sendYoutubeToNotebook(item: YoutubeItemEntity, notebookId: Long) {
-        val content = listOf(item.summary, item.transcript, item.notes).filter { it.isNotBlank() }.joinToString("\n\n")
-        if (content.isBlank()) {
-            _snackbarMessage.value = "No transcript or notes to import"
-            return
-        }
+    fun sendYoutubeToNotebook(item: YoutubeStudyItem, notebookId: String) {
+        val content = listOf(item.aiSummary, item.transcript, item.notes).filter { it.isNotBlank() }.joinToString("\n\n")
+        if (content.isBlank()) return
         viewModelScope.launch {
             repo.addSource(notebookId, item.title, "YOUTUBE", content, item.videoUrl)
-            _snackbarMessage.value = "Added to Notebook!"
+                .onSuccess { _snackbarMessage.value = "Added to Notebook!" }
         }
     }
 
-    fun deleteYoutubeItem(id: Long) {
+    fun deleteYoutubeItem(id: String) {
         viewModelScope.launch { repo.deleteYoutubeItem(id) }
     }
 
     companion object {
-        fun factory(repo: LocalExamMateRepository): ViewModelProvider.Factory =
-            object : ViewModelProvider.Factory {
-                @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                    ExamMateViewModel(repo) as T
-            }
+        fun factory(
+            uid: String,
+            displayName: String,
+            repo: ExamMateRepository
+        ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                ExamMateViewModel(uid, displayName, repo) as T
+        }
     }
 }

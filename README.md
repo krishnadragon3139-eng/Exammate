@@ -1,75 +1,72 @@
 # ExamMate V100
 
-> **Your Private Academic World. Offline & Free.**
+> **Your Entire Academic World. One Intelligent Mate.**
 
-ExamMate V100 is a privacy-first Android study companion, NotebookLM-style source studio, and zero-API academic tutor built with **Kotlin**, **Jetpack Compose**, **Material Design 3**, and **Room**. It opens directly into your workspace with **no email login, no account creation, no cloud tracking, and no API key required**.
+ExamMate V100 is an online, cloud-synced Android study ecosystem, NotebookLM-style source intelligence studio, and streaming Gemini AI tutor built with **Kotlin**, **Jetpack Compose**, **Material Design 3**, **Firebase Auth (Google Sign-In)**, **Cloud Firestore**, and **Firebase AI Logic**.
 
 ---
 
 ## Key Features
 
-### 1. Offline Academic & Exam Tutor (Zero API Key)
-- **Built-in Academic Knowledge Base**: Instant, structured, tutor-style explanations for:
-  - **Computer Science & Coding**: Python, HTML, CSS, JavaScript, Java, C++, CSE, DSA, SQL & DBMS, Operating Systems, Computer Networks, AI & Machine Learning
-  - **Mathematics**: Trigonometry (ratios, identities, standard values table), Calculus, Algebra, Probability & Statistics
-  - **Science**: Newton's Laws, Thermodynamics, Electricity & Ohm's Law, Chemistry basics, Photosynthesis, DNA & Cell Biology
-  - **Comparisons & Intent Matching**: e.g., `Python vs Java`, `HTML vs CSS`, `JEE vs NEET`, `C++ vs Python`
-  - **Exam Preparation Roadmaps**: Step-by-step strategies for **JEE (Main & Advanced)**, **IIT**, **NEET UG**, **UPSC CSE**, **CBSE / ICSE Boards**, and evidence-based study skills
-- **Live Step-by-Step Math Solver**: Safe on-device recursive-descent evaluator for arithmetic, powers, logs, trigonometry (`sin`, `cos`, `tan` in degrees), plus step-by-step **linear** (`3x + 7 = 22`) and **quadratic** (`x^2 - 5x + 6 = 0`) equation solvers.
-- **Keyless Public Encyclopedia Fallback**: For topics outside the built-in library or your notebooks, ExamMate can optionally look up a clean summary from Wikipedia's open REST API when online — no API key, login, or Gemini quota required.
-- **Clean Formatting & Import**: Renders bold headings, inline code, fenced code blocks, and aligned tables, supports importing `.txt` / `.md` files via Android's Storage Access Framework (`OpenDocument`), and lets you copy or share answers to any app.
+### 1. Live Gemini AI Tutor (Firebase AI Logic — No API Key Required)
+- **Streaming Responses**: Powered by `Firebase.ai` using **`gemini-4-hydrogen`** (`ThinkingLevel.LOW`) with automatic failover to **`gemini-3.5-flash-lite`** (`ThinkingLevel.MINIMAL`).
+- **No Client-Side API Key Needed**: Requests are securely authenticated via **Firebase App Check** (`DebugAppCheckProviderFactory` in debug, `RecaptchaAppCheckProviderFactory` in release). Do **not** put a `GEMINI_API_KEY` inside `.env` or the APK.
+- **Multimodal Vision**: Attach textbook, diagram, or handwritten math photos via Android's zero-permission **Photo Picker** (`PickVisualMedia`) for step-by-step solving.
+- **File Import & Rich Formatting**: Import `.txt` / `.md` notes, view formatted headings/code/tables, copy answers, or share directly to Google Apps.
+- **Cloud Chat History**: Conversations and messages sync privately to your Google account with pinning and deletion.
 
-### 2. Offline NotebookLM Studio
-- Create private notebooks stored locally in Room.
+### 2. Cloud NotebookLM Studio
+- Create cloud-synced notebooks backed by **Cloud Firestore**.
 - Add **Text**, **Markdown**, **URL references**, **YouTube transcripts**, or import local `.txt` / `.md` files.
-- **Strict Source-Only Q&A**: TF-IDF sentence retrieval with exact `[Source Title]` citations and relevance percentages — never invents facts not present in your sources.
-- **Studio Generators (0 API)**: Create and save **Summaries**, **Study Guides**, **Structured Notes**, **Glossaries**, **Concept Mind Maps**, and **Practice Worksheets with Answer Keys**.
-- Convert any notebook directly into **Active-Recall Flashcards** or an **Offline Practice Quiz**.
+- **Strict Source-Only Mode**: Ask Gemini to answer strictly from your uploaded notebook sources with source citations.
+- **Studio Generators**: Build and save **Summaries**, **Study Guides**, **Structured Notes**, **Glossaries**, **Concept Mind Maps**, and **Worksheets with Answer Keys**.
+- Generate structured JSON **Flashcards** and **MCQ Practice Quizzes** directly from notebook sources.
 
 ### 3. Study Studio
-- **Tools**: Notes generator, summarizer, study guide builder, worksheet creator, mind map, glossary extractor, step-by-step doubt solver, essay structure checker, and day-by-day revision planner.
-- **Flashcards**: Interactive flip cards with one-tap offline extraction from pasted notes or `Term: definition` lines and mastery tracking.
-- **Quizzes**: Offline MCQ practice quizzes extracted from your saved notebook sources, with explanations and local score history.
+- **AI Study Tools**: Notes generator, summarizer, study guide builder, worksheet creator, mind map, glossary extractor, step-by-step doubt solver, essay structure checker, and revision planner.
+- **Flashcards**: Interactive flip cards with Gemini structured JSON generation and mastery tracking.
+- **Quizzes**: Interactive MCQ quizzes with explanations generated by Gemini and score history synced to Cloud Firestore.
 
-### 4. Zero-Login Google Apps Hub
-Connect and launch 14 Google apps using standard Android Intents, the Share Sheet, `CalendarContract`, and `mailto:` drafts — **without giving ExamMate OAuth access to your private inbox or Drive**:
+### 4. Connected Google Apps Hub
+Launch 14 Google apps directly using standard Android Intents, the Share Sheet, `CalendarContract`, and `mailto:` drafts:
 - **Google Drive, Docs, Sheets, Slides, NotebookLM**
 - **Google Calendar** (one-tap event creation from tasks & planner)
 - **Google Keep, Tasks, Gmail (composer drafts)**
 - **Google Classroom, Meet, YouTube, Search, Maps**
 
-### 5. Productivity, Analytics & Light Gradient UI
-- **Projects, Tasks & Planner** with priority tags and Google Calendar export.
-- **YouTube Learning** workspace to open lectures, paste transcripts, summarize offline, and send directly to a Notebook.
-- **Local Analytics** charting study minutes by subject and quiz accuracy with Jetpack Compose `Canvas`.
-- **Memory Center** to save personal exam goals and study preferences locally.
-- **Luminous Light Pastel Gradient Theme** (default) with frosted white glass cards, Cyan–Indigo–Violet accents, optional **Dark Cosmic** and **System** theme modes, and adaptive `NavigationBar` / `NavigationRail` layouts.
+### 5. Editorial Minimalist UI & Layout
+- **Hyper-Minimalist Material 3**: Flat neutral near-white (`#FAFAFA`) / near-black (`#0C0C0E`) surfaces, crisp `1.dp` hairline borders, generous whitespace, and a single muted slate-blue accent (`#2D5166` light / `#8EB4C9` dark) — zero drop shadows, neon glows, or decorative gradients.
+- **Collapsible Left Sidebar & Reading Column**: Persistent animated collapsible left sidebar on tablets/wide screens (`ModalNavigationDrawer` on phones) paired with a centered `740.dp` max reading column for distraction-free focus.
+- **Typography**: Crisp **Inter** sans-serif with tight headline tracking paired with **JetBrains Mono** for code blocks and metadata labels.
+- **Sparingly Used Glassmorphism**: Applied exclusively to floating composer input bars and modal sheets.
+- **Productivity & Analytics**: Projects, Tasks & Planner (Calendar export), YouTube Learning transcript summaries, monochrome Analytics chart, and Memory Center.
 
 ---
 
-## Privacy & Architecture
+## Security & Architecture
 
-- **100% On-Device Storage**: All profiles, chats, notebooks, sources, studio outputs, flashcards, quizzes, tasks, projects, memories, YouTube notes, and study sessions persist locally in `exammate_private_local.db` via **Room**.
-- **Zero Login / Zero Cloud Calls for Core Features**: No runtime authentication gate, no Firestore reads/writes, and no `GEMINI_API_KEY` or cloud LLM quota consumption.
-- **Honest Scope**: The built-in tutor is an algorithmic/knowledge-base engine plus optional keyless Wikipedia summary lookup—not a hosted frontier LLM.
+- **Authentication**: Google Sign-In via Jetpack **Credential Manager** (`GetGoogleIdOption` auto-sign-in + `GetSignInWithGoogleOption` explicit button). Anonymous and email/password auth are disabled.
+- **Cloud Persistence**: Scoped per-user in **Cloud Firestore** (named Enterprise database configured in `firebase_applet_config.xml`) protected by zero-trust `firestore.rules`.
+- **Gemini AI Access**: Routed exclusively through **Firebase AI Logic** + **App Check** — no hardcoded or bundled `GEMINI_API_KEY`.
 
 ```text
 app/src/main/java/com/example/
-├── MainActivity.kt                     # Edge-to-edge shell, adaptive nav bar/rail
+├── MainActivity.kt               # App Check init, Auth gate, collapsible sidebar, reading column
 ├── ai/
-│   ├── LocalAcademicKnowledgeBase.kt   # Offline CS, Math, Science & Exam mentor brain
-│   ├── LocalStudyIntelligenceEngine.kt # TF-IDF RAG, math solver, summarizer, generators
-│   └── PublicEncyclopediaLookup.kt     # Optional keyless Wikipedia REST summary fallback
+│   └── ExamMateAiEngine.kt       # Firebase.ai streaming chat, vision, RAG, JSON quizzes/cards
 ├── core/
-│   └── GoogleAppsLauncher.kt           # Zero-login Intents for 14 Google apps
+│   ├── AppCheckInit.kt           # Debug/reCAPTCHA App Check setup
+│   ├── AuthHelper.kt             # Credential Manager Google Sign-In & NonCancellable Sign Out
+│   ├── FirestoreErrorHandler.kt  # Structured Firestore error reporting
+│   └── GoogleAppsLauncher.kt     # Android Intents for 14 Google apps
 ├── data/
-│   ├── local/                          # Room entities, DAO, database & repository
-│   └── model/                          # Curriculum catalog & quiz/card draft models
+│   ├── model/                    # Firestore data models & CurriculumCatalog
+│   └── repository/               # uid-scoped Cloud Firestore repository
 └── ui/
-    ├── components/                     # GlassCard, FormattedTutorText, headers & pills
-    ├── screens/                        # Home, Tutor Chat, Notebooks, Study, Apps & Hub
-    ├── theme/                          # Light pastel gradient & optional dark themes
-    └── viewmodel/                      # Reactive StateFlow ViewModel
+    ├── components/               # EditorialCard, FloatingGlassBar, HairlineDivider, FormattedTutorText
+    ├── screens/                  # Auth, Home, Tutor, Notebooks, Study, Apps & Hub
+    ├── theme/                    # Neutral editorial tokens, single muted accent, Inter + JetBrains Mono
+    └── viewmodel/                # Reactive StateFlow ExamMateViewModel
 ```
 
 ---
@@ -77,19 +74,9 @@ app/src/main/java/com/example/
 ## Tech Stack
 
 - **Language**: Kotlin
-- **UI**: Jetpack Compose + Material Design 3 + Coil + custom local Google Fonts (`Space Grotesk`, `Plus Jakarta Sans`, `JetBrains Mono`)
-- **Persistence**: Room + KSP + Kotlin Coroutines & Flow
-- **Networking (Optional Fallback Only)**: OkHttp (keyless Wikipedia REST API)
+- **UI**: Jetpack Compose + Material Design 3 + local Google Fonts (`Inter`, `JetBrains Mono`)
+- **Backend & AI**: Firebase Auth (Credential Manager), Cloud Firestore, Firebase App Check, Firebase AI Logic (`gemini-4-hydrogen` / `gemini-3.5-flash-lite`)
 - **Min / Compile / Target SDK**: `24` / `37` / `37`
-
----
-
-## Getting Started
-
-1. Clone or sync this repository in **Android Studio** (latest version supporting AGP 9 & Kotlin Compose).
-2. Let Gradle sync dependencies.
-3. Run the `app` configuration on an Android emulator or physical device (API 24+).
-4. No `.env` keys or login setup are needed to use the app.
 
 ---
 
@@ -106,7 +93,6 @@ This repo includes a ready-to-use GitHub Actions workflow at `.github/workflows/
 5. Unzip the downloaded file to get `app-debug.apk`, copy it to your Android phone, and tap to install *(enable "Install from unknown sources" if prompted)*.
 
 ### Method 2: Build a Signed APK or AAB in Android Studio (Best for Publishing)
-Use this method when you want a **signed release** app for public distribution:
 1. Open the cloned repository in **Android Studio**.
 2. Go to **Build → Generate Signed App Bundle / APK...**
 3. Choose:
@@ -135,11 +121,9 @@ keytool -genkeypair -v -keystore debug.keystore -storepass android \
 
 **Signed Release APK / AAB** (matches `signingConfigs.release` in `app/build.gradle.kts`, key alias `upload`):
 ```bash
-# 1. Create your private release keystore once (keep it OUTSIDE git):
 keytool -genkeypair -v -keystore ~/my-upload-key.jks \
   -alias upload -keyalg RSA -keysize 2048 -validity 10000
 
-# 2. Export signing credentials as environment variables and build:
 export KEYSTORE_PATH="$HOME/my-upload-key.jks"
 export STORE_PASSWORD="your-store-password"
 export KEY_PASSWORD="your-key-password"
@@ -162,14 +146,12 @@ You can also generate APKs/AABs or export a project ZIP directly from the **Sett
 
 ### Option B: Publish on Google Play Store (Official Store Listing)
 1. Create a **Google Play Developer** account in [Google Play Console](https://play.google.com/console) (one-time $25 registration fee).
-2. Create a new app entry (name, description, category, app icon, screenshots, and a public privacy policy URL stating ExamMate stores data locally on-device with no account login).
-3. Upload your **signed `app-release.aab`** (keep the same `applicationId` and upload keystore for all future updates).
-4. Complete the Data Safety, Content Rating, and testing requirements (new personal accounts must complete closed testing with testers before production rollout), then submit for review.
+2. Create a new app entry (name, description, category, app icon, screenshots, and a public privacy policy URL covering Google Sign-In and Cloud Firestore storage).
+3. Upload your **signed `app-release.aab`** (remember to register your release SHA-1/SHA-256 fingerprints in Firebase Console for Google Sign-In and App Check!).
+4. Complete Data Safety, Content Rating, and testing requirements, then submit for review.
 
 ---
 
-## Notes on Repository Contents
-
-- `app/google-services.json`, `firestore.rules`, `firebase-blueprint.json`, `firebase.json`, and `firestore.test.js` remain from an earlier cloud-backed prototype and are **not used at runtime** by the current offline app.
+## Notes on Security
 - Never commit `.env` files, personal API keys, or release signing keystores (`.jks` / passwords) to a public repository.
-
+- No `GEMINI_API_KEY` is needed for Gemini features; Firebase AI Logic handles model access via App Check.

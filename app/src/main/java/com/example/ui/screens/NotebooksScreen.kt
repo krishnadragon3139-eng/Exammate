@@ -3,7 +3,6 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -23,30 +22,30 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.AutoStories
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.filled.Quiz
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Style
-import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Quiz
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Style
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
+import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -57,53 +56,42 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
-import com.example.R
 import com.example.core.GoogleAppsLauncher
-import com.example.data.local.NotebookEntity
-import com.example.data.local.NotebookOutputEntity
-import com.example.data.local.NotebookSourceEntity
+import com.example.data.model.Notebook
+import com.example.data.model.NotebookOutput
+import com.example.data.model.NotebookSource
+import com.example.ui.components.EditorialCard
+import com.example.ui.components.EditorialTag
 import com.example.ui.components.EmptyStatePanel
-import com.example.ui.components.GlassCard
-import com.example.ui.components.GradientBadge
+import com.example.ui.components.FormattedTutorText
+import com.example.ui.components.HairlineDivider
 import com.example.ui.components.LoadingBanner
 import com.example.ui.components.ModelUsedPill
 import com.example.ui.components.SubScreenHeader
-import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.ElectricViolet
-import com.example.ui.theme.EmeraldSuccess
-import com.example.ui.theme.IndigoAccent
 
 @Composable
 fun NotebooksScreen(
-    notebooks: List<NotebookEntity>,
-    activeNotebookId: Long?,
-    sources: List<NotebookSourceEntity>,
-    outputs: List<NotebookOutputEntity>,
+    notebooks: List<Notebook>,
+    activeNotebookId: String?,
+    sources: List<NotebookSource>,
+    outputs: List<NotebookOutput>,
     isBusy: Boolean,
     answerText: String,
     citations: List<String>,
-    onSelectNotebook: (Long?) -> Unit,
+    onSelectNotebook: (String?) -> Unit,
     onCreateNotebook: (String, String, String, String) -> Unit,
-    onDeleteNotebook: (Long) -> Unit,
-    onAddSource: (Long, String, String, String, String?) -> Unit,
-    onDeleteSource: (Long, Long) -> Unit,
+    onDeleteNotebook: (String) -> Unit,
+    onAddSource: (String, String, String, String, String?) -> Unit,
+    onDeleteSource: (String, String) -> Unit,
     onAskNotebook: (String, Boolean) -> Unit,
-    onGenerateOutput: (NotebookEntity, String) -> Unit,
-    onDeleteOutput: (Long) -> Unit,
-    onBuildFlashcards: (NotebookEntity) -> Unit,
-    onLaunchQuiz: (NotebookEntity) -> Unit,
+    onGenerateOutput: (Notebook, String) -> Unit,
+    onDeleteOutput: (String, String) -> Unit,
+    onBuildFlashcards: (Notebook) -> Unit,
+    onLaunchQuiz: (Notebook) -> Unit,
     onOpenStudyQuizTab: () -> Unit,
     onNotify: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -125,7 +113,7 @@ fun NotebooksScreen(
             onDeleteSource = { sourceId -> onDeleteSource(activeNotebook.id, sourceId) },
             onAskNotebook = onAskNotebook,
             onGenerateOutput = { type -> onGenerateOutput(activeNotebook, type) },
-            onDeleteOutput = onDeleteOutput,
+            onDeleteOutput = { outId -> onDeleteOutput(activeNotebook.id, outId) },
             onBuildFlashcards = { onBuildFlashcards(activeNotebook) },
             onLaunchQuiz = {
                 onLaunchQuiz(activeNotebook)
@@ -135,140 +123,114 @@ fun NotebooksScreen(
             modifier = modifier
         )
     } else {
-        val inPreview = LocalInspectionMode.current
-        Box(modifier = modifier.fillMaxSize().testTag("notebooks_screen")) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 92.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                // NotebookLM Replacement Hero
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(172.dp)
-                            .clip(RoundedCornerShape(26.dp))
-                            .background(Brush.linearGradient(listOf(Color(0xFFE0F2FE), Color(0xFFEDE9FE))))
+        LazyColumn(
+            modifier = modifier.fillMaxSize().testTag("notebooks_screen"),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            // Editorial Masthead
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Notebooks",
+                            style = MaterialTheme.typography.displayMedium,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = "Source-grounded synthesis, citations, and study guides.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Button(
+                        onClick = { showCreateDialog = true },
+                        shape = RoundedCornerShape(8.dp),
+                        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
+                        modifier = Modifier.testTag("add_notebook_fab")
                     ) {
-                        if (!inPreview) {
-                            AsyncImage(
-                                model = R.drawable.img_light_notebook_art_1798440271046,
-                                contentDescription = stringResource(R.string.content_desc_notebook_art),
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.horizontalGradient(
-                                        listOf(Color.White.copy(alpha = 0.88f), Color.White.copy(alpha = 0.35f))
-                                    )
-                                )
-                        )
-                        Column(
-                            modifier = Modifier.fillMaxSize().padding(18.dp),
-                            verticalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            GradientBadge(text = "OFFLINE NOTEBOOKLM")
-                            Column {
-                                Text(
-                                    text = "Source Intelligence Studio",
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    color = Color(0xFF0F172A)
-                                )
-                                Text(
-                                    text = "Cited Q&A, study guides, glossaries, mind maps, worksheets, flashcards & quizzes — 0 API calls.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFF334155)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (notebooks.isEmpty()) {
-                    item {
-                        EmptyStatePanel(
-                            icon = Icons.Default.AutoStories,
-                            title = "Create your first offline Notebook",
-                            message = "Import .txt/.md files, paste lecture notes or YouTube transcripts, and ask strictly source-grounded questions with citations.",
-                            actionButton = {
-                                Button(
-                                    onClick = { showCreateDialog = true },
-                                    modifier = Modifier.testTag("create_first_notebook_button")
-                                ) {
-                                    Icon(Icons.Default.Add, contentDescription = null)
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("New Notebook")
-                                }
-                            }
-                        )
-                    }
-                } else {
-                    items(notebooks, key = { it.id }) { nb ->
-                        GlassCard(
-                            onClick = { onSelectNotebook(nb.id) },
-                            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                            modifier = Modifier.fillMaxWidth().testTag("notebook_card_${nb.id}")
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(
-                                            Brush.linearGradient(
-                                                listOf(ElectricCyan.copy(alpha = 0.22f), IndigoAccent.copy(alpha = 0.22f))
-                                            )
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Default.MenuBook, contentDescription = null, tint = IndigoAccent)
-                                }
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = nb.title,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onBackground,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "${nb.subject} • ${nb.academicLevel} • ${nb.sourceCount} source(s)",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                IconButton(onClick = { onDeleteNotebook(nb.id) }) {
-                                    Icon(
-                                        Icons.Default.Delete,
-                                        contentDescription = "Delete notebook",
-                                        tint = MaterialTheme.colorScheme.error
-                                    )
-                                }
-                            }
-                        }
+                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("New")
                     }
                 }
             }
 
-            FloatingActionButton(
-                onClick = { showCreateDialog = true },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(18.dp)
-                    .testTag("add_notebook_fab"),
-                containerColor = IndigoAccent,
-                contentColor = Color.White
-            ) {
-                Icon(Icons.Default.Add, contentDescription = "Create notebook")
+            if (notebooks.isEmpty()) {
+                item {
+                    EditorialCard(containerColor = MaterialTheme.colorScheme.surface) {
+                        EmptyStatePanel(
+                            icon = Icons.Outlined.AutoStories,
+                            title = "No notebooks yet",
+                            message = "Create a notebook, import .txt or .md notes, and ask Gemini strictly grounded questions with citations.",
+                            actionButton = {
+                                Button(
+                                    onClick = { showCreateDialog = true },
+                                    shape = RoundedCornerShape(8.dp),
+                                    elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
+                                    modifier = Modifier.testTag("create_first_notebook_button")
+                                ) {
+                                    Text("Create notebook")
+                                }
+                            }
+                        )
+                    }
+                }
+            } else {
+                item {
+                    EditorialCard {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            notebooks.forEachIndexed { idx, nb ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp)
+                                        .testTag("notebook_card_${nb.id}"),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        TextButton(
+                                            onClick = { onSelectNotebook(nb.id) },
+                                            contentPadding = PaddingValues(0.dp)
+                                        ) {
+                                            Column(modifier = Modifier.fillMaxWidth()) {
+                                                Text(
+                                                    text = nb.title,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    color = MaterialTheme.colorScheme.onBackground,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Spacer(Modifier.height(2.dp))
+                                                Text(
+                                                    text = "${nb.subject} · ${nb.academicLevel} · ${nb.sourceCount} source(s)",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                    IconButton(onClick = { onDeleteNotebook(nb.id) }) {
+                                        Icon(
+                                            Icons.Outlined.Delete,
+                                            contentDescription = "Delete notebook",
+                                            modifier = Modifier.size(18.dp),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                if (idx < notebooks.lastIndex) {
+                                    HairlineDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -280,13 +242,16 @@ fun NotebooksScreen(
         var desc by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showCreateDialog = false },
-            title = { Text("New Offline Notebook") },
+            containerColor = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
+            shape = RoundedCornerShape(12.dp),
+            title = { Text("New notebook", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it },
-                        label = { Text("Notebook title") },
+                        label = { Text("Title") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("notebook_title_input")
                     )
@@ -300,7 +265,7 @@ fun NotebooksScreen(
                     OutlinedTextField(
                         value = level,
                         onValueChange = { level = it },
-                        label = { Text("Level / Course") },
+                        label = { Text("Level") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -320,6 +285,8 @@ fun NotebooksScreen(
                         showCreateDialog = false
                     },
                     enabled = title.isNotBlank(),
+                    shape = RoundedCornerShape(8.dp),
+                    elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                     modifier = Modifier.testTag("confirm_create_notebook")
                 ) { Text("Create") }
             },
@@ -332,18 +299,18 @@ fun NotebooksScreen(
 
 @Composable
 private fun NotebookDetailWorkspace(
-    notebook: NotebookEntity,
-    sources: List<NotebookSourceEntity>,
-    outputs: List<NotebookOutputEntity>,
+    notebook: Notebook,
+    sources: List<NotebookSource>,
+    outputs: List<NotebookOutput>,
     isBusy: Boolean,
     answerText: String,
     citations: List<String>,
     onBack: () -> Unit,
     onAddSource: (String, String, String, String?) -> Unit,
-    onDeleteSource: (Long) -> Unit,
+    onDeleteSource: (String) -> Unit,
     onAskNotebook: (String, Boolean) -> Unit,
     onGenerateOutput: (String) -> Unit,
-    onDeleteOutput: (Long) -> Unit,
+    onDeleteOutput: (String) -> Unit,
     onBuildFlashcards: () -> Unit,
     onLaunchQuiz: () -> Unit,
     onNotify: (String) -> Unit,
@@ -365,10 +332,10 @@ private fun NotebookDetailWorkspace(
                 if (text.isNotBlank()) {
                     onAddSource(name, "FILE", text, uri.toString())
                 } else {
-                    onNotify("Selected file appears empty")
+                    onNotify("Selected file is empty")
                 }
             }.onFailure {
-                onNotify("Could not read text from file")
+                onNotify("Could not read file text")
             }
         }
     }
@@ -376,100 +343,125 @@ private fun NotebookDetailWorkspace(
     Column(modifier = modifier.fillMaxSize()) {
         SubScreenHeader(
             title = notebook.title,
-            subtitle = "${sources.size} source(s) • Offline NotebookLM",
+            subtitle = "${notebook.subject} · ${sources.size} source(s)",
             onBack = onBack,
             action = {
                 IconButton(onClick = { filePicker.launch(arrayOf("text/plain", "text/markdown", "text/*")) }) {
-                    Icon(Icons.Default.UploadFile, contentDescription = "Import .txt or .md file", tint = IndigoAccent)
+                    Icon(
+                        Icons.Outlined.UploadFile,
+                        contentDescription = "Import .txt or .md file",
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         )
 
-        TabRow(selectedTabIndex = selectedTab, containerColor = Color.Transparent) {
+        TabRow(
+            selectedTabIndex = selectedTab,
+            containerColor = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+            divider = { HairlineDivider() },
+            indicator = { tabPositions ->
+                TabRowDefaults.SecondaryIndicator(
+                    modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
+                    height = 2.dp,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        ) {
             Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Sources (${sources.size})") })
-            Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Ask AI") })
+            Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Ask") })
             Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("Studio") })
         }
 
         if (isBusy) {
-            LoadingBanner(label = "Analyzing sources offline...", modifier = Modifier.padding(16.dp))
+            LoadingBanner(label = "Synthesizing from sources...", modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
         }
 
         when (selectedTab) {
             0 -> {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    contentPadding = PaddingValues(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     item {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(
                                 onClick = { showAddSourceDialog = true },
+                                shape = RoundedCornerShape(8.dp),
+                                elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                                 modifier = Modifier.weight(1f).testTag("add_source_button")
                             ) {
-                                Icon(Icons.Default.Add, contentDescription = null)
+                                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Add Text / Link")
+                                Text("Add source")
                             }
                             OutlinedButton(
                                 onClick = { filePicker.launch(arrayOf("text/plain", "text/markdown", "text/*")) },
+                                shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Default.UploadFile, contentDescription = null)
+                                Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Import File")
+                                Text("Import file")
                             }
                         }
                     }
 
                     if (sources.isEmpty()) {
                         item {
-                            EmptyStatePanel(
-                                icon = Icons.Default.Description,
-                                title = "No sources yet",
-                                message = "Paste notes, definitions, YouTube transcripts, or import .txt/.md files. All indexing happens locally with zero API usage."
-                            )
+                            EditorialCard {
+                                EmptyStatePanel(
+                                    icon = Icons.Outlined.Description,
+                                    title = "No sources added",
+                                    message = "Paste lecture notes, transcripts, or import .txt and .md files to ground Gemini answers."
+                                )
+                            }
                         }
                     } else {
-                        items(sources, key = { it.id }) { src ->
-                            GlassCard(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                    verticalAlignment = Alignment.Top
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Surface(
-                                                shape = RoundedCornerShape(6.dp),
-                                                color = MaterialTheme.colorScheme.secondaryContainer
-                                            ) {
+                        item {
+                            EditorialCard {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    sources.forEachIndexed { idx, src ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+                                            verticalAlignment = Alignment.Top
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Row(
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    EditorialTag(text = src.sourceType)
+                                                    Text(
+                                                        "${src.wordCount} words",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                                Text(src.title, style = MaterialTheme.typography.titleSmall)
                                                 Text(
-                                                    src.sourceType,
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                                    src.content,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 3,
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
                                             }
-                                            Text(
-                                                "${src.wordCount} words",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
+                                            IconButton(onClick = { onDeleteSource(src.id) }) {
+                                                Icon(
+                                                    Icons.Outlined.Delete,
+                                                    contentDescription = "Delete source",
+                                                    modifier = Modifier.size(18.dp),
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
                                         }
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(src.title, style = MaterialTheme.typography.titleSmall)
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            src.content,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 3,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    IconButton(onClick = { onDeleteSource(src.id) }) {
-                                        Icon(Icons.Default.Delete, contentDescription = "Delete source", tint = MaterialTheme.colorScheme.error)
+                                        if (idx < sources.lastIndex) {
+                                            HairlineDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                                        }
                                     }
                                 }
                             }
@@ -481,21 +473,21 @@ private fun NotebookDetailWorkspace(
             1 -> {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    contentPadding = PaddingValues(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     item {
-                        GlassCard(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        EditorialCard {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("Strict Source-Only Mode", style = MaterialTheme.typography.titleSmall)
+                                        Text("Strict source-only", style = MaterialTheme.typography.titleSmall)
                                         Text(
-                                            "Refuses to invent facts not in your sources",
+                                            "Cite only facts present in your uploaded sources",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -505,18 +497,20 @@ private fun NotebookDetailWorkspace(
                                 OutlinedTextField(
                                     value = question,
                                     onValueChange = { question = it },
-                                    label = { Text("Ask your notebook sources...") },
+                                    label = { Text("Ask your sources") },
                                     modifier = Modifier.fillMaxWidth().testTag("notebook_question_input"),
                                     maxLines = 3
                                 )
                                 Button(
                                     onClick = { onAskNotebook(question, strictOnly) },
                                     enabled = question.isNotBlank() && !isBusy,
+                                    shape = RoundedCornerShape(8.dp),
+                                    elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                                     modifier = Modifier.fillMaxWidth().testTag("ask_notebook_button")
                                 ) {
-                                    Icon(Icons.Default.AutoAwesome, contentDescription = null)
+                                    Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Search & Cite Offline")
+                                    Text("Ask and cite")
                                 }
                             }
                         }
@@ -524,47 +518,47 @@ private fun NotebookDetailWorkspace(
 
                     if (answerText.isNotBlank()) {
                         item {
-                            GlassCard(
-                                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
-                                borderColor = ElectricCyan.copy(alpha = 0.45f)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(2.dp)
+                                        .height(24.dp)
+                                        .padding(top = 4.dp)
+                                        .background(MaterialTheme.colorScheme.primary)
+                                )
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        ModelUsedPill("TF-IDF Cited • 0 API")
+                                        ModelUsedPill("Grounded answer")
                                         IconButton(
                                             onClick = {
                                                 GoogleAppsLauncher.shareTextToGoogleApp(
                                                     context,
-                                                    "${notebook.title} — Cited Answer",
+                                                    "${notebook.title} — Answer",
                                                     answerText
                                                 )
                                             }
                                         ) {
-                                            Icon(Icons.Default.Share, contentDescription = "Share to Drive/Docs/Keep")
+                                            Icon(Icons.Outlined.Share, contentDescription = "Share", modifier = Modifier.size(18.dp))
                                         }
                                     }
-                                    Text(answerText, style = MaterialTheme.typography.bodyMedium)
+                                    FormattedTutorText(
+                                        markdown = answerText,
+                                        textColor = MaterialTheme.colorScheme.onSurface
+                                    )
                                     if (citations.isNotEmpty()) {
                                         Row(
                                             modifier = Modifier.horizontalScroll(rememberScrollState()),
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             citations.forEach { cite ->
-                                                Surface(
-                                                    shape = RoundedCornerShape(50),
-                                                    color = MaterialTheme.colorScheme.primaryContainer
-                                                ) {
-                                                    Text(
-                                                        cite,
-                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                                    )
-                                                }
+                                                EditorialTag(text = cite, accented = true)
                                             }
                                         }
                                     }
@@ -578,94 +572,123 @@ private fun NotebookDetailWorkspace(
             2 -> {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    contentPadding = PaddingValues(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     item {
-                        Text("Notebook Studio (Zero API)", style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Transform your sources into study artifacts and export to Google Drive, Docs, or Keep.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Generate artifacts", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Create concise study outputs directly from this notebook.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                     item {
                         val tools = listOf(
-                            "SUMMARY" to "Summary",
-                            "STUDY_GUIDE" to "Study Guide",
+                            "SUMMARY" to "Summarize",
+                            "STUDY_GUIDE" to "Study guide",
                             "GLOSSARY" to "Glossary",
-                            "MIND_MAP" to "Mind Map",
-                            "WORKSHEET" to "Worksheet + Key",
-                            "NOTES" to "Structured Notes"
+                            "MIND_MAP" to "Mind map",
+                            "WORKSHEET" to "Worksheet",
+                            "NOTES" to "Notes"
                         )
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            tools.forEach { (id, label) ->
-                                FilterChip(
-                                    selected = false,
-                                    onClick = { onGenerateOutput(id) },
-                                    label = { Text(label) }
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(
-                                onClick = onBuildFlashcards,
-                                colors = ButtonDefaults.buttonColors(containerColor = ElectricViolet),
-                                modifier = Modifier.weight(1f)
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Icon(Icons.Default.Style, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Flashcards")
+                                tools.forEach { (id, label) ->
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = { onGenerateOutput(id) },
+                                        label = { Text(label) },
+                                        shape = RoundedCornerShape(6.dp),
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = MaterialTheme.colorScheme.surface
+                                        ),
+                                        border = FilterChipDefaults.filterChipBorder(
+                                            enabled = true,
+                                            selected = false,
+                                            borderColor = MaterialTheme.colorScheme.outlineVariant
+                                        )
+                                    )
+                                }
                             }
-                            Button(
-                                onClick = onLaunchQuiz,
-                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldSuccess),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Default.Quiz, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Build Quiz")
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                OutlinedButton(
+                                    onClick = onBuildFlashcards,
+                                    enabled = !isBusy,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Outlined.Style, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Build cards")
+                                }
+                                Button(
+                                    onClick = onLaunchQuiz,
+                                    enabled = !isBusy,
+                                    shape = RoundedCornerShape(8.dp),
+                                    elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Outlined.Quiz, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Build quiz")
+                                }
                             }
                         }
                     }
 
                     if (outputs.isEmpty()) {
                         item {
-                            EmptyStatePanel(
-                                icon = Icons.Default.AutoAwesome,
-                                title = "No studio artifacts yet",
-                                message = "Tap any chip above to synthesize guides, mind maps, glossaries, or practice worksheets directly from your sources."
-                            )
+                            EditorialCard {
+                                EmptyStatePanel(
+                                    icon = Icons.Outlined.AutoAwesome,
+                                    title = "No outputs yet",
+                                    message = "Choose a format above to synthesize study notes, glossaries, or practice worksheets."
+                                )
+                            }
                         }
                     } else {
                         items(outputs, key = { it.id }) { out ->
-                            GlassCard(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)) {
-                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            EditorialCard {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(out.title, style = MaterialTheme.typography.titleSmall)
-                                            Text(out.outputType, style = MaterialTheme.typography.labelSmall, color = IndigoAccent)
+                                            Text(
+                                                "${out.outputType} · ${out.modelUsed}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                         }
                                         IconButton(
                                             onClick = {
                                                 GoogleAppsLauncher.shareTextToGoogleApp(context, out.title, out.content)
                                             }
                                         ) {
-                                            Icon(Icons.Default.Share, contentDescription = "Share to Google Apps")
+                                            Icon(Icons.Outlined.Share, contentDescription = "Share", modifier = Modifier.size(18.dp))
                                         }
                                         IconButton(onClick = { onDeleteOutput(out.id) }) {
-                                            Icon(Icons.Default.Delete, contentDescription = "Delete output", tint = MaterialTheme.colorScheme.error)
+                                            Icon(
+                                                Icons.Outlined.Delete,
+                                                contentDescription = "Delete output",
+                                                modifier = Modifier.size(18.dp),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                         }
                                     }
-                                    Text(out.content, style = MaterialTheme.typography.bodySmall)
+                                    HairlineDivider()
+                                    FormattedTutorText(
+                                        markdown = out.content,
+                                        textColor = MaterialTheme.colorScheme.onSurface
+                                    )
                                 }
                             }
                         }
@@ -682,22 +705,29 @@ private fun NotebookDetailWorkspace(
         var content by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showAddSourceDialog = false },
-            title = { Text("Add Notebook Source") },
+            containerColor = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
+            shape = RoundedCornerShape(12.dp),
+            title = { Text("Add source", style = MaterialTheme.typography.titleLarge) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         listOf("TEXT", "MARKDOWN", "YOUTUBE", "URL").forEach { t ->
                             FilterChip(
                                 selected = sourceType == t,
                                 onClick = { sourceType = t },
-                                label = { Text(t, style = MaterialTheme.typography.labelSmall) }
+                                label = { Text(t, style = MaterialTheme.typography.labelSmall) },
+                                shape = RoundedCornerShape(6.dp)
                             )
                         }
                     }
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it },
-                        label = { Text("Source title") },
+                        label = { Text("Title") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -713,7 +743,7 @@ private fun NotebookDetailWorkspace(
                     OutlinedTextField(
                         value = content,
                         onValueChange = { content = it },
-                        label = { Text("Paste notes / transcript / definitions") },
+                        label = { Text("Paste text or transcript") },
                         minLines = 4,
                         maxLines = 8,
                         modifier = Modifier.fillMaxWidth()
@@ -726,8 +756,10 @@ private fun NotebookDetailWorkspace(
                         onAddSource(title, sourceType, content, url.takeIf { it.isNotBlank() })
                         showAddSourceDialog = false
                     },
-                    enabled = content.isNotBlank()
-                ) { Text("Index Offline") }
+                    enabled = content.isNotBlank(),
+                    shape = RoundedCornerShape(8.dp),
+                    elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp)
+                ) { Text("Save") }
             },
             dismissButton = {
                 TextButton(onClick = { showAddSourceDialog = false }) { Text("Cancel") }

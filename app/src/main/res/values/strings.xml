@@ -1,16 +1,18 @@
 <resources>
     <string name="app_name">ExamMate</string>
     <string name="app_version_badge">V100</string>
-    <string name="app_tagline">Your Private Academic World. Offline &amp; Free.</string>
+    <string name="app_tagline">Your Entire Academic World. One Intelligent Mate.</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
     <string name="nav_home">Home</string>
     <string name="nav_chat">Tutor</string>
     <string name="nav_notebooks">Notebooks</string>
     <string name="nav_study">Study</string>
     <string name="nav_hub">Apps</string>
     <string name="content_desc_dashboard_banner">ExamMate light gradient academic workspace banner</string>
-    <string name="content_desc_notebook_art">ExamMate offline notebook intelligence illustration</string>
+    <string name="content_desc_notebook_art">ExamMate NotebookLM intelligence illustration</string>
     <string name="content_desc_app_logo">ExamMate logo mark</string>
     <string name="content_desc_send_message">Send message</string>
     <string name="content_desc_import_file">Import text or markdown file</string>
+    <string name="content_desc_attach_image">Attach photo for Gemini vision</string>
     <string name="content_desc_back">Go back</string>
 </resources>

@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,17 +53,18 @@ fun FormattedTutorText(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFF0F172A))
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
                             .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
                     ) {
                         Text(
                             text = block.code,
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = com.example.ui.theme.JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
-                            lineHeight = 17.sp,
-                            color = Color(0xFFE2E8F0)
+                            lineHeight = 18.sp,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -74,7 +76,7 @@ fun FormattedTutorText(
                         text = annotated,
                         style = MaterialTheme.typography.bodyMedium,
                         color = textColor,
-                        lineHeight = 21.sp
+                        lineHeight = 22.sp
                     )
                 }
             }
