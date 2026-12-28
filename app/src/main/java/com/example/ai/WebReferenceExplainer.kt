@@ -1,6 +1,5 @@
 package com.example.ai
 
-import com.example.BuildConfig
 import com.example.data.model.NotebookSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -10,7 +9,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.URLDecoder
 import java.util.concurrent.TimeUnit
 
 /**
@@ -26,13 +24,11 @@ class WebReferenceExplainer {
 
     companion object {
         private const val USER_AGENT = "ExamMate/1.0 (Android Study App; Educational Reference)"
-        private const val GOOGLE_CSE_API = "https://www.googleapis.com/customsearch/v1"
         private const val WIKI_API = "https://en.wikipedia.org/w/api.php"
         private const val DDG_API = "https://api.duckduckgo.com/"
         private const val DICT_API = "https://api.dictionaryapi.dev/api/v2/entries/en/"
 
         const val LABEL_MATH = "Math Solver"
-        const val LABEL_GOOGLE_CSE = "Reference Explainer · Google Search"
         const val LABEL_WIKIPEDIA = "Reference Explainer · Wikipedia"
         const val LABEL_DDG = "Reference Explainer · DuckDuckGo"
         const val LABEL_DICT = "Reference Explainer · Dictionary"
@@ -170,22 +166,7 @@ class WebReferenceExplainer {
                 val coreTopic = cleanTopic(query)
                 val questionKeywords = extractKeywords(query)
 
-                // 5. Google Custom Search JSON API (active when configured in AI Studio Secrets)
-                if (hasConfiguredGoogleCse()) {
-                    fetchGoogleCustomSearchExplainer(
-                        query = query,
-                        coreTopic = coreTopic,
-                        questionKeywords = questionKeywords,
-                        dictEntry = dictEntry
-                    )?.let { googleMd ->
-                        return@withContext AiReplyResult(
-                            text = googleMd,
-                            modelUsed = LABEL_GOOGLE_CSE
-                        )
-                    }
-                }
-
-                // 6. Primary keyless encyclopedia lookup (Wikipedia full-article explainer)
+                // 5. Primary keyless encyclopedia lookup (Wikipedia full-article explainer)
                 val wikiArticle = fetchBestWikiArticle(coreTopic, query)
                     ?: if (coreTopic.lowercase() != query.lowercase()) {
                         fetchBestWikiArticle(query, query)
@@ -399,136 +380,6 @@ class WebReferenceExplainer {
     suspend fun summarizeTranscriptFallback(title: String, transcript: String): AiReplyResult {
         val src = NotebookSource(id = "yt", title = title, sourceType = "YOUTUBE", content = transcript)
         return buildNotebookArtifact(title, "STUDY_GUIDE", listOf(src))
-    }
-
-    // --- Google Custom Search JSON API (Optional, via BuildConfig / Secrets) ---
-
-    private fun isConfiguredSecret(value: String, defaultPlaceholder: String): Boolean {
-        val v = value.trim()
-        return v.isNotBlank() &&
-            !v.equals(defaultPlaceholder, ignoreCase = true) &&
-            !v.endsWith("_DEFAULT_VALUE", ignoreCase = true) &&
-            !v.startsWith("YOUR_", ignoreCase = true)
-    }
-
-    private fun hasConfiguredGoogleCse(): Boolean =
-        isConfiguredSecret(BuildConfig.GOOGLE_CSE_API_KEY, "GOOGLE_CSE_API_KEY_DEFAULT_VALUE") &&
-            isConfiguredSecret(BuildConfig.GOOGLE_CSE_CX, "GOOGLE_CSE_CX_DEFAULT_VALUE")
-
-    private fun fetchGoogleCustomSearchExplainer(
-        query: String,
-        coreTopic: String,
-        questionKeywords: List<String>,
-        dictEntry: DictEntry?
-    ): String? {
-        val url = GOOGLE_CSE_API.toHttpUrl().newBuilder()
-            .addQueryParameter("key", BuildConfig.GOOGLE_CSE_API_KEY.trim())
-            .addQueryParameter("cx", BuildConfig.GOOGLE_CSE_CX.trim())
-            .addQueryParameter("q", query)
-            .addQueryParameter("num", "6")
-            .build()
-
-        val body = httpGet(url.toString()) ?: return null
-        return runCatching {
-            val items = JSONObject(body).optJSONArray("items") ?: return null
-            if (items.length() == 0) return null
-
-            var wikiTitleFromGoogle: String? = null
-            val titles = mutableListOf<String>()
-            val facts = mutableListOf<String>()
-            val descriptions = mutableListOf<String>()
-
-            for (i in 0 until items.length()) {
-                val item = items.optJSONObject(i) ?: continue
-                val title = item.optString("title").trim()
-                val link = item.optString("link").trim()
-                val snippet = item.optString("snippet")
-                    .replace(Regex("\\s+"), " ")
-                    .replace(" ...", "")
-                    .trim()
-
-                if (wikiTitleFromGoogle == null && "en.wikipedia.org/wiki/" in link) {
-                    val rawSlug = link.substringAfter("en.wikipedia.org/wiki/").substringBefore('#').substringBefore('?')
-                    val decoded = runCatching { URLDecoder.decode(rawSlug, "UTF-8") }.getOrDefault(rawSlug)
-                        .replace('_', ' ')
-                        .trim()
-                    if (decoded.isNotBlank() && ":" !in decoded) {
-                        wikiTitleFromGoogle = decoded
-                    }
-                }
-
-                if (title.isNotBlank()) titles.add(title.substringBefore(" - ").substringBefore(" | ").trim())
-                if (snippet.length >= 30) facts.add(snippet)
-
-                val metaDesc = item.optJSONObject("pagemap")
-                    ?.optJSONArray("metatags")
-                    ?.optJSONObject(0)
-                    ?.let { m ->
-                        m.optString("og:description").ifBlank { m.optString("description") }
-                    }
-                    ?.replace(Regex("\\s+"), " ")
-                    ?.trim()
-                    .orEmpty()
-                if (metaDesc.length >= 55 && metaDesc.lowercase() !in descriptions.map { it.lowercase() }) {
-                    descriptions.add(metaDesc)
-                }
-            }
-
-            // Enrich with full Wikipedia prose if Google ranked a Wikipedia article
-            val wikiArticle = wikiTitleFromGoogle?.let { wTitle ->
-                fetchWikiExtract(wTitle, titles.filter { !it.equals(wTitle, ignoreCase = true) }.distinct())
-            }
-
-            if (wikiArticle != null && wikiArticle.intro.isNotBlank()) {
-                return@runCatching buildString {
-                    appendLine(formatWikiExplainer(wikiArticle, questionKeywords, dictEntry))
-                    val extraGoogleFacts = facts
-                        .filter { f -> !wikiArticle.intro.contains(f.take(36), ignoreCase = true) }
-                        .distinct()
-                        .take(3)
-                    if (extraGoogleFacts.isNotEmpty()) {
-                        appendLine()
-                        appendLine("## Additional Context")
-                        extraGoogleFacts.forEach { appendLine("- $it") }
-                    }
-                }.trim()
-            }
-
-            if (facts.isEmpty() && descriptions.isEmpty()) return null
-
-            val heading = coreTopic.ifBlank { query }.replaceFirstChar { it.uppercase() }
-            buildString {
-                appendLine("# $heading")
-                appendLine()
-                if (dictEntry != null && dictEntry.meanings.isNotEmpty()) {
-                    val (pos, defs) = dictEntry.meanings.first()
-                    if (defs.isNotEmpty()) {
-                        appendLine("**Quick Definition (*$pos*):** ${defs.first()}")
-                        appendLine()
-                    }
-                }
-                appendLine("## Overview")
-                val overviewParts = (descriptions.take(2) + facts.take(2)).distinctBy { it.take(40).lowercase() }
-                appendLine(overviewParts.joinToString(" "))
-                appendLine()
-
-                val detailPoints = facts
-                    .filter { f -> overviewParts.none { it.contains(f.take(35), ignoreCase = true) } }
-                    .distinct()
-                    .take(5)
-                if (detailPoints.isNotEmpty()) {
-                    appendLine("## Key Points & Explanation")
-                    detailPoints.forEach { appendLine("- $it") }
-                    appendLine()
-                }
-
-                val related = titles.distinct().take(4)
-                if (related.isNotEmpty()) {
-                    appendLine("## Related Concepts")
-                    appendLine(related.joinToString(" · "))
-                }
-            }.trim()
-        }.getOrNull()
     }
 
     // --- Wikipedia Action API ---

@@ -38,6 +38,7 @@ import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MovieCreation
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.Apps
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.MovieCreation
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Quiz
@@ -103,6 +105,7 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.HubSection
 import com.example.ui.screens.NotebooksScreen
 import com.example.ui.screens.StudyHubScreen
+import com.example.ui.screens.studio.MediaStudioScreen
 import com.example.ui.theme.ExamMateTheme
 import com.example.ui.viewmodel.ExamMateViewModel
 import com.google.firebase.Firebase
@@ -119,6 +122,7 @@ private enum class MainTab(
     HOME(R.string.nav_home, Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
     CHAT(R.string.nav_chat, Icons.AutoMirrored.Filled.Chat, Icons.AutoMirrored.Outlined.Chat, "nav_chat"),
     NOTEBOOKS(R.string.nav_notebooks, Icons.Filled.AutoStories, Icons.Outlined.AutoStories, "nav_notebooks"),
+    STUDIO(R.string.nav_studio, Icons.Filled.MovieCreation, Icons.Outlined.MovieCreation, "nav_studio"),
     STUDY(R.string.nav_study, Icons.Filled.Quiz, Icons.Outlined.Quiz, "nav_study"),
     HUB(R.string.nav_hub, Icons.Filled.Apps, Icons.Outlined.Apps, "nav_hub")
 }
@@ -365,6 +369,17 @@ private fun ExamMateAppShell(
                         onOpenStudyQuizTab = {
                             studyInitialTab = 2
                             navigateToTab(MainTab.STUDY)
+                        },
+                        onNotify = vm::showMessage
+                    )
+
+                    MainTab.STUDIO -> MediaStudioScreen(
+                        notebooks = notebooks,
+                        activeNotebookId = activeNotebookId,
+                        activeSources = activeSources,
+                        onSelectNotebook = vm::selectNotebook,
+                        onSaveNoteToNotebook = { nbId, title, content ->
+                            vm.addSource(nbId, title, "TEXT", content, null)
                         },
                         onNotify = vm::showMessage
                     )
