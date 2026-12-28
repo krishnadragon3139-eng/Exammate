@@ -86,20 +86,90 @@ app/src/main/java/com/example/
 
 ## Getting Started
 
-1. Clone or sync this repository in **Android Studio** (latest version supporting AGP & Kotlin Compose).
+1. Clone or sync this repository in **Android Studio** (latest version supporting AGP 9 & Kotlin Compose).
 2. Let Gradle sync dependencies.
 3. Run the `app` configuration on an Android emulator or physical device (API 24+).
 4. No `.env` keys or login setup are needed to use the app.
 
-### Build from CLI
+---
 
+## How to Convert This GitHub Repo into an APK & Publish It
+
+You have **4 ways** to turn this repo into a real installable Android app (`.apk` for direct install / sharing, or `.aab` for Google Play Store):
+
+### Method 1: Automatic APK Build on GitHub (No PC Required)
+This repo includes a ready-to-use GitHub Actions workflow at `.github/workflows/build-apk.yml`.
+1. Push/sync this project to your GitHub repository.
+2. Open your repo on GitHub and go to the **Actions** tab.
+3. Select the latest **Build Android APK** run (or click **Run workflow** manually).
+4. Once it finishes with a green checkmark, scroll down to **Artifacts** and download **`ExamMate-debug-apk`**.
+5. Unzip the downloaded file to get `app-debug.apk`, copy it to your Android phone, and tap to install *(enable "Install from unknown sources" if prompted)*.
+
+### Method 2: Build a Signed APK or AAB in Android Studio (Best for Publishing)
+Use this method when you want a **signed release** app for public distribution:
+1. Open the cloned repository in **Android Studio**.
+2. Go to **Build → Generate Signed App Bundle / APK...**
+3. Choose:
+   - **Android App Bundle (`.aab`)** → for publishing on **Google Play Store** (required).
+   - **APK (`.apk`)** → for sharing directly or posting on **GitHub Releases**.
+4. Click **Create new...** to generate your private upload keystore (`.jks`) with alias `upload` — **keep this file and its passwords safe and never commit it to GitHub**.
+5. Select the **`release`** build variant and click **Finish**.
+6. Your finished file is saved inside `app/release/`.
+
+### Method 3: Build from the Command Line (CLI)
+
+**Debug APK** (note: `debug.keystore` is gitignored, so generate or decode it once after cloning):
 ```bash
+# If debug.keystore.base64 is present:
+base64 --decode debug.keystore.base64 > debug.keystore
+
+# Or create a fresh local debug keystore:
+keytool -genkeypair -v -keystore debug.keystore -storepass android \
+  -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+  -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+
+# Build the debug APK:
 ./gradlew assembleDebug
+# Output: app/build/outputs/apk/debug/app-debug.apk
 ```
+
+**Signed Release APK / AAB** (matches `signingConfigs.release` in `app/build.gradle.kts`, key alias `upload`):
+```bash
+# 1. Create your private release keystore once (keep it OUTSIDE git):
+keytool -genkeypair -v -keystore ~/my-upload-key.jks \
+  -alias upload -keyalg RSA -keysize 2048 -validity 10000
+
+# 2. Export signing credentials as environment variables and build:
+export KEYSTORE_PATH="$HOME/my-upload-key.jks"
+export STORE_PASSWORD="your-store-password"
+export KEY_PASSWORD="your-key-password"
+
+./gradlew assembleRelease   # Signed APK -> app/build/outputs/apk/release/app-release.apk
+./gradlew bundleRelease     # Signed AAB -> app/build/outputs/bundle/release/app-release.aab
+```
+
+### Method 4: Export Directly from AI Studio
+You can also generate APKs/AABs or export a project ZIP directly from the **Settings** menu inside AI Studio without setting up Gradle locally.
+
+---
+
+## How to Publish Publicly
+
+### Option A: Publish Free on GitHub Releases (Direct APK Download)
+1. Go to your GitHub repo → **Releases** → **Draft a new release**.
+2. Create a version tag (e.g., `v1.0.0`), add release notes, and attach your **signed `app-release.apk`**.
+3. Click **Publish release** — anyone can now download and install your app from that public link.
+
+### Option B: Publish on Google Play Store (Official Store Listing)
+1. Create a **Google Play Developer** account in [Google Play Console](https://play.google.com/console) (one-time $25 registration fee).
+2. Create a new app entry (name, description, category, app icon, screenshots, and a public privacy policy URL stating ExamMate stores data locally on-device with no account login).
+3. Upload your **signed `app-release.aab`** (keep the same `applicationId` and upload keystore for all future updates).
+4. Complete the Data Safety, Content Rating, and testing requirements (new personal accounts must complete closed testing with testers before production rollout), then submit for review.
 
 ---
 
 ## Notes on Repository Contents
 
-- `google-services.json`, `firestore.rules`, `firebase-blueprint.json`, `firebase.json`, and `firestore.test.js` remain from an earlier cloud-backed prototype and are **not used at runtime** by the current offline app.
-- Never commit `.env` files, personal API keys, or release signing credentials to a public repository.
+- `app/google-services.json`, `firestore.rules`, `firebase-blueprint.json`, `firebase.json`, and `firestore.test.js` remain from an earlier cloud-backed prototype and are **not used at runtime** by the current offline app.
+- Never commit `.env` files, personal API keys, or release signing keystores (`.jks` / passwords) to a public repository.
+
