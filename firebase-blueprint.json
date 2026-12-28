@@ -1,0 +1,280 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Student academic identity, preferences, and onboarding state stored at /users/{userId}.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "name": { "type": "string", "description": "Student display name." },
+        "country": { "type": "string", "description": "Selected country code/name." },
+        "language": { "type": "string", "description": "Preferred study language." },
+        "educationLevel": { "type": "string", "description": "Education level (School, High School, Undergraduate, Postgraduate, Exam Prep)." },
+        "gradeOrCourse": { "type": "string", "description": "Current grade, class, or course." },
+        "learningStyle": { "type": "string", "description": "Preferred learning style." },
+        "examGoals": { "type": "array", "description": "Up to 10 examination goals." },
+        "subjects": { "type": "array", "description": "Up to 15 enrolled subjects." },
+        "onboardingCompleted": { "type": "boolean", "description": "Whether initial onboarding is finished." },
+        "defaultModel": { "type": "string", "description": "AUTO, HYDROGEN, or FLASH_LITE." },
+        "themeMode": { "type": "string", "description": "DARK, LIGHT, or SYSTEM." },
+        "memoryEnabled": { "type": "boolean", "description": "Whether persistent AI memory is active." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on create." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "name", "country", "language", "educationLevel", "gradeOrCourse", "learningStyle", "onboardingCompleted", "defaultModel", "themeMode", "memoryEnabled", "createdAt", "updatedAt"]
+    },
+    "Project": {
+      "title": "Academic Project",
+      "description": "Isolated student workspace holding context, instructions, and subject focus.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "subject": { "type": "string" },
+        "instructions": { "type": "string" },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "subject", "archived", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "AI Conversation",
+      "description": "Multi-turn AI chat session metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "mode": { "type": "string" },
+        "projectId": { "type": "string" },
+        "notebookId": { "type": "string" },
+        "pinned": { "type": "boolean" },
+        "archived": { "type": "boolean" },
+        "modelUsed": { "type": "string" },
+        "lastMessagePreview": { "type": "string" },
+        "messageCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "mode", "pinned", "archived", "modelUsed", "lastMessagePreview", "messageCount", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "Chat Message",
+      "description": "Individual message inside an AI conversation.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "model"] },
+        "text": { "type": "string" },
+        "mode": { "type": "string" },
+        "modelUsed": { "type": "string" },
+        "citedSourceTitles": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "role", "text", "mode", "modelUsed", "createdAt"]
+    },
+    "Notebook": {
+      "title": "Research Notebook",
+      "description": "NotebookLM-style grounded research notebook.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "subject": { "type": "string" },
+        "academicLevel": { "type": "string" },
+        "instructions": { "type": "string" },
+        "projectId": { "type": "string" },
+        "sourceCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "subject", "academicLevel", "sourceCount", "createdAt", "updatedAt"]
+    },
+    "NotebookSource": {
+      "title": "Notebook Source",
+      "description": "Ingested text, Markdown, URL, YouTube transcript, or file source in a notebook.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "sourceType": { "type": "string", "enum": ["TEXT", "MARKDOWN", "URL", "YOUTUBE", "FILE"] },
+        "content": { "type": "string" },
+        "referenceUrl": { "type": "string" },
+        "status": { "type": "string", "enum": ["READY", "PROCESSING", "FAILED"] },
+        "wordCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "sourceType", "content", "status", "wordCount", "createdAt", "updatedAt"]
+    },
+    "NotebookOutput": {
+      "title": "Notebook Output",
+      "description": "Generated study guide, notes, flashcards, quiz, glossary, mind map, or worksheet.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "outputType": { "type": "string" },
+        "content": { "type": "string" },
+        "modelUsed": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "outputType", "content", "modelUsed", "createdAt"]
+    },
+    "Flashcard": {
+      "title": "Flashcard",
+      "description": "Spaced-repetition study flashcard.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "topic": { "type": "string" },
+        "subject": { "type": "string" },
+        "question": { "type": "string" },
+        "answer": { "type": "string" },
+        "difficulty": { "type": "string", "enum": ["EASY", "MEDIUM", "HARD"] },
+        "sourceRef": { "type": "string" },
+        "notebookId": { "type": "string" },
+        "mastered": { "type": "boolean" },
+        "reviewCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "topic", "subject", "question", "answer", "difficulty", "mastered", "reviewCount", "createdAt", "updatedAt"]
+    },
+    "QuizRecord": {
+      "title": "Quiz Attempt",
+      "description": "Completed AI-generated practice quiz or mock test result.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "subject": { "type": "string" },
+        "examName": { "type": "string" },
+        "totalQuestions": { "type": "integer" },
+        "correctAnswers": { "type": "integer" },
+        "aiGenerated": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "subject", "examName", "totalQuestions", "correctAnswers", "aiGenerated", "createdAt"]
+    },
+    "StudyTask": {
+      "title": "Study Task",
+      "description": "Planner task, assignment deadline, revision item, or exam countdown.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "subject": { "type": "string" },
+        "dueDateMillis": { "type": "integer" },
+        "taskType": { "type": "string", "enum": ["STUDY", "ASSIGNMENT", "EXAM", "REVISION"] },
+        "priority": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH"] },
+        "completed": { "type": "boolean" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "subject", "dueDateMillis", "taskType", "priority", "completed", "createdAt", "updatedAt"]
+    },
+    "MemoryItem": {
+      "title": "Memory Item",
+      "description": "Transparent user-editable ExamMate memory entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "layer": { "type": "string", "enum": ["PROFILE", "PROJECT", "NOTEBOOK", "CONVERSATION", "PROGRESS"] },
+        "content": { "type": "string" },
+        "provenance": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "layer", "content", "provenance", "createdAt", "updatedAt"]
+    },
+    "StudySession": {
+      "title": "Study Session",
+      "description": "Logged student study session for real analytics.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "subject": { "type": "string" },
+        "topic": { "type": "string" },
+        "durationMinutes": { "type": "integer" },
+        "sessionType": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "subject", "topic", "durationMinutes", "sessionType", "createdAt"]
+    },
+    "YoutubeStudyItem": {
+      "title": "YouTube Study Item",
+      "description": "Saved educational video with user-provided transcript, notes, and AI summary.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "channel": { "type": "string" },
+        "videoUrl": { "type": "string" },
+        "transcript": { "type": "string" },
+        "aiSummary": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "channel", "videoUrl", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private student profile and preferences."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "User's academic projects."
+    },
+    "/users/{userId}/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "User's AI chat conversations."
+    },
+    "/users/{userId}/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages inside an AI chat conversation."
+    },
+    "/users/{userId}/notebooks/{notebookId}": {
+      "schema": { "$ref": "#/entities/Notebook" },
+      "description": "User's NotebookLM-style research notebooks."
+    },
+    "/users/{userId}/notebooks/{notebookId}/sources/{sourceId}": {
+      "schema": { "$ref": "#/entities/NotebookSource" },
+      "description": "Sources ingested into a notebook."
+    },
+    "/users/{userId}/notebooks/{notebookId}/outputs/{outputId}": {
+      "schema": { "$ref": "#/entities/NotebookOutput" },
+      "description": "Generated study outputs inside a notebook."
+    },
+    "/users/{userId}/flashcards/{cardId}": {
+      "schema": { "$ref": "#/entities/Flashcard" },
+      "description": "User's spaced-repetition flashcards."
+    },
+    "/users/{userId}/quizzes/{quizId}": {
+      "schema": { "$ref": "#/entities/QuizRecord" },
+      "description": "User's completed quiz and mock test results."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/StudyTask" },
+      "description": "User's study tasks, assignments, and exam countdowns."
+    },
+    "/users/{userId}/memories/{memoryId}": {
+      "schema": { "$ref": "#/entities/MemoryItem" },
+      "description": "User's editable persistent memory entries."
+    },
+    "/users/{userId}/study_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/StudySession" },
+      "description": "User's study session logs for analytics."
+    },
+    "/users/{userId}/youtube_items/{itemId}": {
+      "schema": { "$ref": "#/entities/YoutubeStudyItem" },
+      "description": "User's saved YouTube learning items and transcript notes."
+    }
+  }
+}

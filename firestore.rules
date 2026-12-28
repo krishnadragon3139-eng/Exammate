@@ -1,0 +1,422 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptStr(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidTs(val) {
+      return val is timestamp && val <= request.time;
+    }
+
+    function isBoundedStrList(data, field, maxSize) {
+      return !(field in data) || (
+        data[field] is list &&
+        data[field].size() <= maxSize &&
+        (data[field].size() == 0 || data[field][0] is string)
+      );
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+    function isValidUserProfile(data, userId) {
+      return data.userId == userId &&
+        isValidStr(data.name, 1, 120) &&
+        isValidStr(data.country, 1, 80) &&
+        isValidStr(data.language, 1, 60) &&
+        isValidStr(data.educationLevel, 1, 80) &&
+        isValidStr(data.gradeOrCourse, 1, 100) &&
+        isValidStr(data.learningStyle, 1, 80) &&
+        isBoundedStrList(data, 'examGoals', 10) &&
+        isBoundedStrList(data, 'subjects', 15) &&
+        data.onboardingCompleted is bool &&
+        data.defaultModel in ['AUTO', 'HYDROGEN', 'FLASH_LITE'] &&
+        data.themeMode in ['DARK', 'LIGHT', 'SYSTEM'] &&
+        data.memoryEnabled is bool &&
+        isValidTs(data.createdAt) &&
+        isValidTs(data.updatedAt);
+    }
+
+    function isValidProject(data, userId) {
+      return data.userId == userId &&
+        isValidStr(data.name, 1, 120) &&
+        isOptStr(data, 'description', 1000) &&
+        isValidStr(data.subject, 1, 80) &&
+        isOptStr(data, 'instructions', 2000) &&
+        data.archived is bool &&
+        isValidTs(data.createdAt) &&
+        isValidTs(data.updatedAt);
+    }
+
+    function isValidConversation(data, userId) {
+      return data.userId == userId &&
+        isValidStr(data.title, 1, 160) &&
+        isValidStr(data.mode, 1, 60) &&
+        isOptStr(data, 'projectId', 128) &&
+        isOptStr(data, 'notebookId', 128) &&
+        data.pinned is bool &&
+        data.archived is bool &&
+        isValidStr(data.modelUsed, 1, 80) &&
+        isValidStr(data.lastMessagePreview, 0, 240) &&
+        data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 50000 &&
+        isValidTs(data.createdAt) &&
+        isValidTs(data.updatedAt);
+    }
+
+    function isValidChatMessage(data, userId) {
+      return data.userId == userId &&
+        data.role in ['user', 'model'] &&
+        isValidStr(data.text, 1, 60000) &&
+        isValidStr(data.mode, 1, 60) &&
+        isValidStr(data.modelUsed, 1, 80) &&
+        isBoundedStrList(data, 'citedSourceTitles', 10) &&
+        isValidTs(data.createdAt);
+    }
+
+    function isValidNotebook(data, userId) {
+      return data.userId == userId &&
+        isValidStr(data.title, 1, 140) &&
+        isOptStr(data, 'description', 1000) &&
+        isValidStr(data.subject, 1, 80) &&
+        isValidStr(data.academicLevel, 1, 80) &&
+        isOptStr(data, 'instructions', 2000) &&
+        isOptStr(data, 'projectId', 128) &&
+        data.sourceCount is int && data.sourceCount >= 0 && data.sourceCount <= 500 &&
+        isValidTs(data.createdAt) &&
+        isValidTs(data.updatedAt);
+    }
+
+    function isValidNotebookSource(data, userId) {
+      return data.userId == userId &&
+        isValidStr(data.title, 1, 180) &&
+        data.sourceType in ['TEXT', 'MARKDOWN', 'URL', 'YOUTUBE', 'FILE'] &&
+        isValidStr(data.content, 1, 120000) &&
+        isOptStr(data, 'referenceUrl', 1000) &&
+        data.status in ['READY', 'PROCESSING', 'FAILED'] &&
+        data.wordCount is int && data.wordCount >= 0 && data.wordCount <= 200000 &&
+        isValidTs(data.createdAt) &&
+        isValidTs(data.updatedAt);
+    }
+
+    function isValidNotebookOutput(data, userId) {
+      return data.userId == userId &&
+        isValidStr(data.title, 1, 180) &&
+        data.outputType in ['STUDY_GUIDE', 'NOTES', 'FLASHCARDS', 'QUIZ', 'GLOSSARY', 'MIND_MAP', 'WORKSHEET'] &&
+        isValidStr(data.content, 1, 80000) &&
+        isValidStr(data.modelUsed, 1, 80) &&
+        isValidTs(data.createdAt);
+    }
+
+    function isValidFlashcard(data, userId) {
+      return data.userId == userId &&
+        isValidStr(data.topic, 1, 120) &&
+        isValidStr(data.subject, 1, 80) &&
+        isValidStr(data.question, 1, 1200) &&
+        isValidStr(data.answer, 1, 3000) &&
+        data.difficulty in ['EASY', 'MEDIUM', 'HARD'] &&
+        isOptStr(data, 'sourceRef', 200) &&
+        isOptStr(data, 'notebookId', 128) &&
+        data.mastered is bool &&
+        data.reviewCount is int && data.reviewCount >= 0 && data.reviewCount <= 10000 &&
+        isValidTs(data.createdAt) &&
+        isValidTs(data.updatedAt);
+    }
+
+    function isValidQuizRecord(data, userId) {
+      return data.userId == userId &&
+        isValidStr(data.title, 1, 160) &&
+        isValidStr(data.subject, 1, 80) &&
+        isValidStr(data.examName, 1, 100) &&
+        data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 200 &&
+        data.correctAnswers is int && data.correctAnswers >= 0 && data.correctAnswers <= data.totalQuestions &&
+        data.aiGenerated is bool &&
+        isValidTs(data.createdAt);
+    }
+
+    function isValidStudyTask(data, userId) {
+      return data.userId == userId &&
+        isValidStr(data.title, 1, 180) &&
+        isValidStr(data.subject, 1, 80) &&
+        data.dueDateMillis is int && data.dueDateMillis >= 0 &&
+        data.taskType in ['STUDY', 'ASSIGNMENT', 'EXAM', 'REVISION'] &&
+        data.priority in ['LOW', 'MEDIUM', 'HIGH'] &&
+        data.completed is bool &&
+        isOptStr(data, 'notes', 2000) &&
+        isValidTs(data.createdAt) &&
+        isValidTs(data.updatedAt);
+    }
+
+    function isValidMemoryItem(data, userId) {
+      return data.userId == userId &&
+        data.layer in ['PROFILE', 'PROJECT', 'NOTEBOOK', 'CONVERSATION', 'PROGRESS'] &&
+        isValidStr(data.content, 1, 2000) &&
+        isValidStr(data.provenance, 1, 240) &&
+        isValidTs(data.createdAt) &&
+        isValidTs(data.updatedAt);
+    }
+
+    function isValidStudySession(data, userId) {
+      return data.userId == userId &&
+        isValidStr(data.subject, 1, 80) &&
+        isValidStr(data.topic, 1, 160) &&
+        data.durationMinutes is int && data.durationMinutes >= 1 && data.durationMinutes <= 720 &&
+        isValidStr(data.sessionType, 1, 60) &&
+        isValidTs(data.createdAt);
+    }
+
+    function isValidYoutubeItem(data, userId) {
+      return data.userId == userId &&
+        isValidStr(data.title, 1, 200) &&
+        isValidStr(data.channel, 1, 120) &&
+        isValidStr(data.videoUrl, 1, 1000) &&
+        isOptStr(data, 'transcript', 100000) &&
+        isOptStr(data, 'aiSummary', 40000) &&
+        isOptStr(data, 'notes', 10000) &&
+        isValidTs(data.createdAt) &&
+        isValidTs(data.updatedAt);
+    }
+
+    // --- USER PROFILE ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().keys().hasAll(['userId', 'name', 'country', 'language', 'educationLevel', 'gradeOrCourse', 'learningStyle', 'onboardingCompleted', 'defaultModel', 'themeMode', 'memoryEnabled', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'name', 'country', 'language', 'educationLevel', 'gradeOrCourse', 'learningStyle', 'examGoals', 'subjects', 'onboardingCompleted', 'defaultModel', 'themeMode', 'memoryEnabled', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'country', 'language', 'educationLevel', 'gradeOrCourse', 'learningStyle', 'examGoals', 'subjects', 'onboardingCompleted', 'defaultModel', 'themeMode', 'memoryEnabled', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- PROJECTS ---
+      match /projects/{projectId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(projectId);
+        allow create: if isOwner(userId) &&
+          isValidId(projectId) &&
+          incoming().keys().hasAll(['userId', 'name', 'subject', 'archived', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'name', 'description', 'subject', 'instructions', 'archived', 'createdAt', 'updatedAt']) &&
+          isValidProject(incoming(), userId);
+        allow update: if isOwner(userId) &&
+          isValidId(projectId) &&
+          isValidProject(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'subject', 'instructions', 'archived', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(projectId);
+      }
+
+      // --- CONVERSATIONS & MESSAGES ---
+      match /conversations/{conversationId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(conversationId);
+        allow create: if isOwner(userId) &&
+          isValidId(conversationId) &&
+          incoming().keys().hasAll(['userId', 'title', 'mode', 'pinned', 'archived', 'modelUsed', 'lastMessagePreview', 'messageCount', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'title', 'mode', 'projectId', 'notebookId', 'pinned', 'archived', 'modelUsed', 'lastMessagePreview', 'messageCount', 'createdAt', 'updatedAt']) &&
+          isValidConversation(incoming(), userId);
+        allow update: if isOwner(userId) &&
+          isValidId(conversationId) &&
+          isValidConversation(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'mode', 'projectId', 'notebookId', 'pinned', 'archived', 'modelUsed', 'lastMessagePreview', 'messageCount', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(conversationId);
+
+        match /messages/{messageId} {
+          allow list: if isOwner(userId);
+          allow get: if isOwner(userId) && isValidId(messageId);
+          allow create: if isOwner(userId) &&
+            isValidId(messageId) &&
+            incoming().keys().hasAll(['userId', 'role', 'text', 'mode', 'modelUsed', 'createdAt']) &&
+            incoming().keys().hasOnly(['userId', 'role', 'text', 'mode', 'modelUsed', 'citedSourceTitles', 'createdAt']) &&
+            isValidChatMessage(incoming(), userId);
+          allow update: if false;
+          allow delete: if isOwner(userId) && isValidId(messageId);
+        }
+      }
+
+      // --- NOTEBOOKS, SOURCES & OUTPUTS ---
+      match /notebooks/{notebookId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(notebookId);
+        allow create: if isOwner(userId) &&
+          isValidId(notebookId) &&
+          incoming().keys().hasAll(['userId', 'title', 'subject', 'academicLevel', 'sourceCount', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'title', 'description', 'subject', 'academicLevel', 'instructions', 'projectId', 'sourceCount', 'createdAt', 'updatedAt']) &&
+          isValidNotebook(incoming(), userId);
+        allow update: if isOwner(userId) &&
+          isValidId(notebookId) &&
+          isValidNotebook(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'subject', 'academicLevel', 'instructions', 'projectId', 'sourceCount', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(notebookId);
+
+        match /sources/{sourceId} {
+          allow list: if isOwner(userId);
+          allow get: if isOwner(userId) && isValidId(sourceId);
+          allow create: if isOwner(userId) &&
+            isValidId(sourceId) &&
+            incoming().keys().hasAll(['userId', 'title', 'sourceType', 'content', 'status', 'wordCount', 'createdAt', 'updatedAt']) &&
+            incoming().keys().hasOnly(['userId', 'title', 'sourceType', 'content', 'referenceUrl', 'status', 'wordCount', 'createdAt', 'updatedAt']) &&
+            isValidNotebookSource(incoming(), userId);
+          allow update: if isOwner(userId) &&
+            isValidId(sourceId) &&
+            isValidNotebookSource(incoming(), userId) &&
+            incoming().userId == existing().userId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'referenceUrl', 'status', 'wordCount', 'updatedAt']);
+          allow delete: if isOwner(userId) && isValidId(sourceId);
+        }
+
+        match /outputs/{outputId} {
+          allow list: if isOwner(userId);
+          allow get: if isOwner(userId) && isValidId(outputId);
+          allow create: if isOwner(userId) &&
+            isValidId(outputId) &&
+            incoming().keys().hasAll(['userId', 'title', 'outputType', 'content', 'modelUsed', 'createdAt']) &&
+            incoming().keys().hasOnly(['userId', 'title', 'outputType', 'content', 'modelUsed', 'createdAt']) &&
+            isValidNotebookOutput(incoming(), userId);
+          allow update: if false;
+          allow delete: if isOwner(userId) && isValidId(outputId);
+        }
+      }
+
+      // --- FLASHCARDS ---
+      match /flashcards/{cardId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(cardId);
+        allow create: if isOwner(userId) &&
+          isValidId(cardId) &&
+          incoming().keys().hasAll(['userId', 'topic', 'subject', 'question', 'answer', 'difficulty', 'mastered', 'reviewCount', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'topic', 'subject', 'question', 'answer', 'difficulty', 'sourceRef', 'notebookId', 'mastered', 'reviewCount', 'createdAt', 'updatedAt']) &&
+          isValidFlashcard(incoming(), userId);
+        allow update: if isOwner(userId) &&
+          isValidId(cardId) &&
+          isValidFlashcard(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['topic', 'subject', 'question', 'answer', 'difficulty', 'mastered', 'reviewCount', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(cardId);
+      }
+
+      // --- QUIZ RECORDS ---
+      match /quizzes/{quizId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(quizId);
+        allow create: if isOwner(userId) &&
+          isValidId(quizId) &&
+          incoming().keys().hasAll(['userId', 'title', 'subject', 'examName', 'totalQuestions', 'correctAnswers', 'aiGenerated', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'title', 'subject', 'examName', 'totalQuestions', 'correctAnswers', 'aiGenerated', 'createdAt']) &&
+          isValidQuizRecord(incoming(), userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(quizId);
+      }
+
+      // --- STUDY TASKS ---
+      match /tasks/{taskId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(taskId);
+        allow create: if isOwner(userId) &&
+          isValidId(taskId) &&
+          incoming().keys().hasAll(['userId', 'title', 'subject', 'dueDateMillis', 'taskType', 'priority', 'completed', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'title', 'subject', 'dueDateMillis', 'taskType', 'priority', 'completed', 'notes', 'createdAt', 'updatedAt']) &&
+          isValidStudyTask(incoming(), userId);
+        allow update: if isOwner(userId) &&
+          isValidId(taskId) &&
+          isValidStudyTask(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subject', 'dueDateMillis', 'taskType', 'priority', 'completed', 'notes', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(taskId);
+      }
+
+      // --- MEMORIES ---
+      match /memories/{memoryId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(memoryId);
+        allow create: if isOwner(userId) &&
+          isValidId(memoryId) &&
+          incoming().keys().hasAll(['userId', 'layer', 'content', 'provenance', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'layer', 'content', 'provenance', 'createdAt', 'updatedAt']) &&
+          isValidMemoryItem(incoming(), userId);
+        allow update: if isOwner(userId) &&
+          isValidId(memoryId) &&
+          isValidMemoryItem(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['layer', 'content', 'provenance', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(memoryId);
+      }
+
+      // --- STUDY SESSIONS ---
+      match /study_sessions/{sessionId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(sessionId);
+        allow create: if isOwner(userId) &&
+          isValidId(sessionId) &&
+          incoming().keys().hasAll(['userId', 'subject', 'topic', 'durationMinutes', 'sessionType', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'subject', 'topic', 'durationMinutes', 'sessionType', 'createdAt']) &&
+          isValidStudySession(incoming(), userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(sessionId);
+      }
+
+      // --- YOUTUBE STUDY ITEMS ---
+      match /youtube_items/{itemId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(itemId);
+        allow create: if isOwner(userId) &&
+          isValidId(itemId) &&
+          incoming().keys().hasAll(['userId', 'title', 'channel', 'videoUrl', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'title', 'channel', 'videoUrl', 'transcript', 'aiSummary', 'notes', 'createdAt', 'updatedAt']) &&
+          isValidYoutubeItem(incoming(), userId);
+        allow update: if isOwner(userId) &&
+          isValidId(itemId) &&
+          isValidYoutubeItem(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'channel', 'videoUrl', 'transcript', 'aiSummary', 'notes', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(itemId);
+      }
+    }
+  }
+}

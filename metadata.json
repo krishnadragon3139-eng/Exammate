@@ -1,0 +1,6 @@
+{
+  "name": "ExamMate",
+  "description": "ExamMate V100 - Your Entire Academic World. One Intelligent Mate. Global AI student ecosystem with notebooks, exam prep, study tools, planner, and cloud sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
