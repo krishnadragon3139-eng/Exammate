@@ -87,7 +87,10 @@ fun VideoToTextPanel(
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         EditorialCard(modifier = Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Text("Video to Text", style = MaterialTheme.typography.titleMedium)
                 Text(
                     "Pick any video to extract its transcript, scene breakdown, or study notes. Videos over 18 MB automatically switch to keyframe analysis.",
@@ -195,7 +198,10 @@ fun ImageToTextPanel(
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         EditorialCard(modifier = Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Text("Image to Text", style = MaterialTheme.typography.titleMedium)
                 Text(
                     "Scan handwritten notes, textbook pages, diagrams, or exam questions into structured Markdown text.",
@@ -288,7 +294,10 @@ fun TextToImagePanel(
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         EditorialCard(modifier = Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -364,10 +373,18 @@ fun TextToImagePanel(
             StudioImageState.Idle -> Unit
             StudioImageState.Loading -> LoadingBanner(label = "Generating ${genre.label} artwork (may take 30–60s)…")
             is StudioImageState.Error -> EditorialCard(modifier = Modifier.fillMaxWidth()) {
-                Text(state.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    state.message,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(16.dp)
+                )
             }
             is StudioImageState.Success -> EditorialCard(modifier = Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -436,7 +453,10 @@ fun VideoToAudioPanel(
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         EditorialCard(modifier = Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -480,7 +500,12 @@ fun VideoToAudioPanel(
             StudioAudioExtractState.Idle -> Unit
             StudioAudioExtractState.Extracting -> LoadingBanner(label = "Extracting audio track to M4A…")
             is StudioAudioExtractState.Error -> EditorialCard(modifier = Modifier.fillMaxWidth()) {
-                Text(state.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    state.message,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(16.dp)
+                )
             }
             is StudioAudioExtractState.Success -> {
                 val res = state.result
@@ -520,15 +545,25 @@ private fun StudioTextOutputCard(
             LoadingBanner(label = state.status)
             if (state.partial.isNotBlank()) {
                 EditorialCard(modifier = Modifier.fillMaxWidth()) {
-                    FormattedTutorText(markdown = state.partial)
+                    Box(modifier = Modifier.padding(16.dp)) {
+                        FormattedTutorText(markdown = state.partial)
+                    }
                 }
             }
         }
         is StudioTextResultState.Error -> EditorialCard(modifier = Modifier.fillMaxWidth()) {
-            Text(state.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                state.message,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(16.dp)
+            )
         }
         is StudioTextResultState.Success -> EditorialCard(modifier = Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,

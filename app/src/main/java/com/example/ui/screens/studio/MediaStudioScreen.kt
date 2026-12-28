@@ -285,7 +285,10 @@ private fun TextToVideoPanel(
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         EditorialCard(modifier = Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -468,7 +471,10 @@ private fun AudioToVideoPanel(
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         EditorialCard(modifier = Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -601,7 +607,10 @@ private fun VideoGenResultSection(
         }
         is StudioVideoGenState.Error -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             EditorialCard(modifier = Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Text("Video generation stopped", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error)
                     Text(state.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }

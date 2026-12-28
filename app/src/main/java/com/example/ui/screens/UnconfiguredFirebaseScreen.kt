@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -137,7 +138,10 @@ fun UnconfiguredFirebaseScreen(
                 }
 
                 EditorialCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -168,17 +172,17 @@ fun UnconfiguredFirebaseScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
                         onClick = { activeView = UnconfiguredView.REFERENCE },
-                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
                         shape = RoundedCornerShape(8.dp),
                         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp)
                     ) {
                         Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Open Reference Explainer & Math Solver")
+                        Text("Open Reference Explainer")
                     }
                     OutlinedButton(
                         onClick = { activeView = UnconfiguredView.STUDIO },
-                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Icon(Icons.Outlined.AudioFile, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -259,7 +263,10 @@ private fun ReferenceExplainerQuickView(
         if (busy) LoadingBanner(label = "Looking up full explanation…")
         if (answerText.isNotBlank()) {
             EditorialCard(modifier = Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     if (sourceLabel.isNotBlank()) EditorialTag(text = sourceLabel)
                     FormattedTutorText(markdown = answerText)
                 }
