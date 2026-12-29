@@ -2,71 +2,116 @@
 
 > **Your Entire Academic World. One Intelligent Mate.**
 
-ExamMate V100 is an online, cloud-synced Android study ecosystem, NotebookLM-style source intelligence studio, and streaming Gemini AI tutor built with **Kotlin**, **Jetpack Compose**, **Material Design 3**, **Firebase Auth (Google Sign-In)**, **Cloud Firestore**, and **Firebase AI Logic**.
+ExamMate V100 is an **online, no-login** Android study ecosystem, NotebookLM-style multimodal Media Studio, and streaming AI tutor built with **Kotlin**, **Jetpack Compose**, **Material Design 3**, **Firebase AI Logic**, a **keyless Web Reference Explainer**, and on-device **Room** persistence.
+
+---
+
+## Download the Android APK
+
+**[⬇️ Download `ExamMate-debug.apk` (`releases/ExamMate-debug.apk`)](./releases/ExamMate-debug.apk)**
+
+> **Download this file (`releases/ExamMate-debug.apk`, ~34 MB) to install ExamMate V100 directly on your Android phone.**
+
+### How to Install on Android
+1. Tap the download link above (on GitHub, click **Download raw file** / **View raw**).
+2. Open the downloaded **`ExamMate-debug.apk`** file from your browser or **Files** app.
+3. If prompted, allow **Install unknown apps** for your browser/file manager.
+4. Tap **Install** — ExamMate opens straight into the full workspace with **no sign-in, login, or SHA-1 fingerprint setup required**.
+
+*(Alternatively, you can always download the latest build from **GitHub → Actions → Build Android APK → Artifacts → `ExamMate-debug-apk`**.)*
+
+---
+
+## What's New in This Version
+
+- **No Login / No Sign-In Screen**: Opens straight into the full workspace (Home, AI Tutor, Notebooks, Studio, Study Hub, and Hub) with zero Google Sign-In or SHA-1 fingerprint setup.
+- **Online AI + Keyless Reference Explainer**: Live Gemini streaming via Firebase AI Logic with automatic failover to **Wikipedia**, **DuckDuckGo Instant Answers**, **Free Dictionary API**, and a built-in **Math Step Solver** (Google Custom Search removed).
+- **NotebookLM-Style Multimodal Media Studio**: Added **Video → Text**, **Text → Video**, **Image → Text**, **Text → Image**, **Video → Audio**, and **Audio → Video** across 8 visual genres (**Comic, Anime, Whiteboard, Watercolor, 3D Cartoon, Chalkboard, Editorial, Cinematic**).
+- **On-Device Persistence (Room)**: Notebooks, sources, outputs, chats, flashcards, quizzes, tasks, projects, study sessions, YouTube notes, memories, and profile are stored privately on your device using **Room** (SQLite).
+- **Resilient GitHub Actions APK Build**: Uses `DEBUG_KEYSTORE_BASE64` secret or `debug.keystore.base64` when present, otherwise caches a fallback debug keystore so CI builds don't fail.
 
 ---
 
 ## Key Features
 
-### 1. Live Gemini AI Tutor (Firebase AI Logic — No API Key Required)
+### 1. Live AI Tutor (No API Key, No Login Required)
 - **Streaming Responses**: Powered by `Firebase.ai` using **`gemini-4-hydrogen`** (`ThinkingLevel.LOW`) with automatic failover to **`gemini-3.5-flash-lite`** (`ThinkingLevel.MINIMAL`).
-- **No Client-Side API Key Needed**: Requests are securely authenticated via **Firebase App Check** (`DebugAppCheckProviderFactory` in debug, `RecaptchaAppCheckProviderFactory` in release). Do **not** put a `GEMINI_API_KEY` inside `.env` or the APK.
+- **Keyless Web Reference Fallback**: On quota limits, rate limits, timeouts, or unconfigured builds, answers automatically flow through `WebReferenceExplainer` (Wikipedia search & full-article extracts, DuckDuckGo Instant Answers, Free Dictionary API) and `MathStepSolver` (arithmetic, trig in degrees, percentages, linear & quadratic equations).
+- **No Client-Side API Key Needed**: Do **not** add `GEMINI_API_KEY` or `GOOGLE_CSE_*` keys to `.env` or the APK.
 - **Multimodal Vision**: Attach textbook, diagram, or handwritten math photos via Android's zero-permission **Photo Picker** (`PickVisualMedia`) for step-by-step solving.
 - **File Import & Rich Formatting**: Import `.txt` / `.md` notes, view formatted headings/code/tables, copy answers, or share directly to Google Apps.
-- **Cloud Chat History**: Conversations and messages sync privately to your Google account with pinning and deletion.
 
-### 2. Cloud NotebookLM Studio
-- Create cloud-synced notebooks backed by **Cloud Firestore**.
-- Add **Text**, **Markdown**, **URL references**, **YouTube transcripts**, or import local `.txt` / `.md` files.
-- **Strict Source-Only Mode**: Ask Gemini to answer strictly from your uploaded notebook sources with source citations.
+### 2. Multimodal Media Studio (`Studio` Tab)
+Create and convert study media right on your phone:
+- **Text → Video**: Turn a topic, prompt, or imported notebook source into a structured storyboard, AI-illustrated scenes (`gemini-nano-banana-2.1`), `TextToSpeech` narration (`.wav`), and an assembled **MP4 video** with Ken Burns zoom & captions via on-device `MediaCodec` + `MediaMuxer`.
+- **Audio → Video**: Pick an audio recording/voice note, transcribe & storyboard it, generate genre-styled visuals, and assemble a narrated **MP4 video**.
+- **Video → Text**: Pick a video clip for study notes, summary, and key takeaways (inline upload `<= 18 MB` with automatic 6-keyframe fallback).
+- **Image → Text**: OCR, diagram explanation, and step-by-step problem solving from photos.
+- **Text → Image**: Generate or edit educational visuals with `gemini-nano-banana-2.1` in `16:9`, `1:1`, or `9:16`.
+- **Video → Audio**: Extract real on-device `.m4a` audio tracks from video files using `MediaExtractor` + `MediaMuxer` (works completely offline).
+- **8 Visual Genres**: **Comic**, **Anime**, **Whiteboard**, **Watercolor**, **3D Cartoon**, **Chalkboard**, **Editorial**, and **Cinematic**.
+- **Export & Share**: Save generated media via `MediaStore` (API 29+) or share via `FileProvider`.
+
+### 3. NotebookLM-Style Notebooks
+- Create local **Room**-backed notebooks with **Text**, **Markdown**, **URL references**, **YouTube transcripts**, or imported `.txt` / `.md` files.
+- **Strict Source-Only Mode**: Ask questions grounded strictly in your selected notebook sources with citations.
 - **Studio Generators**: Build and save **Summaries**, **Study Guides**, **Structured Notes**, **Glossaries**, **Concept Mind Maps**, and **Worksheets with Answer Keys**.
-- Generate structured JSON **Flashcards** and **MCQ Practice Quizzes** directly from notebook sources.
+- Generate structured **Flashcards** and **MCQ Practice Quizzes** directly from notebook sources, or send notebook sources straight into the **Media Studio**.
 
-### 3. Study Studio
+### 4. Study Hub
 - **AI Study Tools**: Notes generator, summarizer, study guide builder, worksheet creator, mind map, glossary extractor, step-by-step doubt solver, essay structure checker, and revision planner.
-- **Flashcards**: Interactive flip cards with Gemini structured JSON generation and mastery tracking.
-- **Quizzes**: Interactive MCQ quizzes with explanations generated by Gemini and score history synced to Cloud Firestore.
+- **Flashcards**: Interactive flip cards with generation and mastery tracking.
+- **Quizzes**: Interactive MCQ quizzes with explanations and local score history.
 
-### 4. Connected Google Apps Hub
+### 5. Connected Google Apps Hub
 Launch 14 Google apps directly using standard Android Intents, the Share Sheet, `CalendarContract`, and `mailto:` drafts:
 - **Google Drive, Docs, Sheets, Slides, NotebookLM**
 - **Google Calendar** (one-tap event creation from tasks & planner)
 - **Google Keep, Tasks, Gmail (composer drafts)**
 - **Google Classroom, Meet, YouTube, Search, Maps**
 
-### 5. Editorial Minimalist UI & Layout
-- **Hyper-Minimalist Material 3**: Flat neutral near-white (`#FAFAFA`) / near-black (`#0C0C0E`) surfaces, crisp `1.dp` hairline borders, generous whitespace, and a single muted slate-blue accent (`#2D5166` light / `#8EB4C9` dark) — zero drop shadows, neon glows, or decorative gradients.
-- **Collapsible Left Sidebar & Reading Column**: Persistent animated collapsible left sidebar on tablets/wide screens (`ModalNavigationDrawer` on phones) paired with a centered `740.dp` max reading column for distraction-free focus.
-- **Typography**: Crisp **Inter** sans-serif with tight headline tracking paired with **JetBrains Mono** for code blocks and metadata labels.
-- **Sparingly Used Glassmorphism**: Applied exclusively to floating composer input bars and modal sheets.
-- **Productivity & Analytics**: Projects, Tasks & Planner (Calendar export), YouTube Learning transcript summaries, monochrome Analytics chart, and Memory Center.
+### 6. Editorial Minimalist UI & Layout
+- **Hyper-Minimalist Material 3**: Flat neutral near-white (`#FAFAFA`) / near-black (`#0C0C0E`) surfaces, crisp `1.dp` hairline borders, generous whitespace, and a muted slate-blue accent (`#2D5166` light / `#8EB4C9` dark).
+- **Collapsible Left Sidebar & Reading Column**: Persistent animated collapsible left sidebar on tablets/wide screens (`ModalNavigationDrawer` on phones) with a centered `740.dp` max reading column.
+- **Typography**: Local **Inter** sans-serif paired with **JetBrains Mono** for code blocks and metadata labels.
+- **Productivity & Analytics**: Projects, Tasks & Planner (Calendar export), YouTube Learning transcript summaries, Analytics chart, and Memory Center.
 
 ---
 
-## Security & Architecture
+## Architecture & Project Structure
 
-- **Authentication**: Google Sign-In via Jetpack **Credential Manager** (`GetGoogleIdOption` auto-sign-in + `GetSignInWithGoogleOption` explicit button). Anonymous and email/password auth are disabled.
-- **Cloud Persistence**: Scoped per-user in **Cloud Firestore** (named Enterprise database configured in `firebase_applet_config.xml`) protected by zero-trust `firestore.rules`.
-- **Gemini AI Access**: Routed exclusively through **Firebase AI Logic** + **App Check** — no hardcoded or bundled `GEMINI_API_KEY`.
+- **On-Device Database**: All user data is stored locally in **Room** (`exammate_local.db`, version 1) so the app works immediately with zero login. `firestore.rules` remains strictly locked (no public read/write access).
+- **Online AI & Reference**: **Firebase AI Logic** (`Firebase.ai`) + **App Check** (no `GEMINI_API_KEY` or sign-in required) with automatic failover to **Wikipedia**, **DuckDuckGo**, **Dictionary**, and **MathStepSolver**.
+- **On-Device Media Pipeline**: `MediaExtractor`, `MediaMuxer`, `MediaCodec` (H.264 + AAC), `TextToSpeech`, `MediaStore`, and `FileProvider` with zero broad storage permissions.
 
 ```text
+releases/
+└── ExamMate-debug.apk            # Ready-to-download Android APK (~34 MB)
+
 app/src/main/java/com/example/
-├── MainActivity.kt               # App Check init, Auth gate, collapsible sidebar, reading column
+├── MainActivity.kt               # App Check init, direct workspace launch, sidebar & reading column
 ├── ai/
-│   └── ExamMateAiEngine.kt       # Firebase.ai streaming chat, vision, RAG, JSON quizzes/cards
+│   ├── ExamMateAiEngine.kt       # Firebase.ai streaming chat, RAG, quizzes, cards + keyless failover
+│   ├── MediaAiEngine.kt          # Video/audio/image AI, 8-genre storyboards, gemini-nano-banana-2.1
+│   ├── WebReferenceExplainer.kt  # Wikipedia, DuckDuckGo & Free Dictionary keyless explainer
+│   └── MathStepSolver.kt         # Safe recursive-descent math & equation step solver
 ├── core/
-│   ├── AppCheckInit.kt           # Debug/reCAPTCHA App Check setup
-│   ├── AuthHelper.kt             # Credential Manager Google Sign-In & NonCancellable Sign Out
-│   ├── FirestoreErrorHandler.kt  # Structured Firestore error reporting
+│   ├── AppCheckInit.kt           # Debug / reCAPTCHA App Check setup
+│   ├── FirestoreErrorHandler.kt  # Structured error logging helper
 │   └── GoogleAppsLauncher.kt     # Android Intents for 14 Google apps
 ├── data/
-│   ├── model/                    # Firestore data models & CurriculumCatalog
-│   └── repository/               # uid-scoped Cloud Firestore repository
+│   ├── local/                    # Room Entities, DAO & ExamMateDatabase
+│   ├── model/                    # Domain models & CurriculumCatalog
+│   └── repository/               # On-device Room ExamMateRepository
+├── media/
+│   ├── MediaExportHelper.kt      # Zero-permission pickers, keyframes, MediaStore & FileProvider
+│   └── StudioMediaProcessor.kt   # Video->Audio (.m4a), TTS (.wav) & H.264/AAC MP4 assembler
 └── ui/
     ├── components/               # EditorialCard, FloatingGlassBar, HairlineDivider, FormattedTutorText
-    ├── screens/                  # Auth, Home, Tutor, Notebooks, Study, Apps & Hub
-    ├── theme/                    # Neutral editorial tokens, single muted accent, Inter + JetBrains Mono
-    └── viewmodel/                # Reactive StateFlow ExamMateViewModel
+    ├── screens/                  # Home, Tutor, Notebooks, Study, Apps & Hub
+    │   └── studio/               # MediaStudioScreen, StudioConverterPanels, StudioMediaPlayers
+    ├── theme/                    # Neutral editorial tokens, Inter + JetBrains Mono
+    └── viewmodel/                # ExamMateViewModel & MediaStudioViewModel
 ```
 
 ---
@@ -75,46 +120,36 @@ app/src/main/java/com/example/
 
 - **Language**: Kotlin
 - **UI**: Jetpack Compose + Material Design 3 + local Google Fonts (`Inter`, `JetBrains Mono`)
-- **Backend & AI**: Firebase Auth (Credential Manager), Cloud Firestore, Firebase App Check, Firebase AI Logic (`gemini-4-hydrogen` / `gemini-3.5-flash-lite`)
+- **Local Storage**: Room (SQLite via KSP)
+- **Online AI & Reference**: Firebase AI Logic (`gemini-4-hydrogen`, `gemini-3.5-flash-lite`, `gemini-nano-banana-2.1`), Firebase App Check, OkHttp, Wikipedia / DuckDuckGo / Free Dictionary APIs, `MathStepSolver`
+- **Media Processing**: Android `MediaCodec`, `MediaExtractor`, `MediaMuxer`, `TextToSpeech`, `VideoView` / `MediaPlayer`, `PickVisualMedia`
 - **Min / Compile / Target SDK**: `24` / `37` / `37`
 
 ---
 
-## How to Convert This GitHub Repo into an APK & Publish It
+## How to Build the APK Yourself
 
-You have **4 ways** to turn this repo into a real installable Android app (`.apk` for direct install / sharing, or `.aab` for Google Play Store):
+### Method 1: Automatic Build on GitHub Actions (No PC Required)
+This repo includes `.github/workflows/build-apk.yml`.
+1. Open your GitHub repo → **Actions** tab.
+2. Select the latest **Build Android APK** run (or click **Run workflow**).
+3. Scroll down to **Artifacts** and download **`ExamMate-debug-apk`**.
+4. Unzip to get `app-debug.apk` and install it on your Android phone.
 
-### Method 1: Automatic APK Build on GitHub (No PC Required)
-This repo includes a ready-to-use GitHub Actions workflow at `.github/workflows/build-apk.yml`.
-1. Push/sync this project to your GitHub repository.
-2. Open your repo on GitHub and go to the **Actions** tab.
-3. Select the latest **Build Android APK** run (or click **Run workflow** manually).
-4. Once it finishes with a green checkmark, scroll down to **Artifacts** and download **`ExamMate-debug-apk`**.
-5. Unzip the downloaded file to get `app-debug.apk`, copy it to your Android phone, and tap to install *(enable "Install from unknown sources" if prompted)*.
+> **Tip for Firebase AI Logic in GitHub builds:** Add your `app/google-services.json` contents to a GitHub repository secret named **`GOOGLE_SERVICES_JSON`**. Note that standalone *debug* APKs built outside AI Studio don't receive an App Check debug token intent extra, so if Firebase AI Logic returns HTTP 403 on a debug build, register the device's App Check debug token in Firebase Console or build a signed *release* APK (which uses reCAPTCHA App Check).
 
-### Method 2: Build a Signed APK or AAB in Android Studio (Best for Publishing)
-1. Open the cloned repository in **Android Studio**.
-2. Go to **Build → Generate Signed App Bundle / APK...**
-3. Choose:
-   - **Android App Bundle (`.aab`)** → for publishing on **Google Play Store** (required).
-   - **APK (`.apk`)** → for sharing directly or posting on **GitHub Releases**.
-4. Click **Create new...** to generate your private upload keystore (`.jks`) with alias `upload` — **keep this file and its passwords safe and never commit it to GitHub**.
-5. Select the **`release`** build variant and click **Finish**.
-6. Your finished file is saved inside `app/release/`.
+### Method 2: Build from the Command Line (CLI)
 
-### Method 3: Build from the Command Line (CLI)
-
-**Debug APK** (note: `debug.keystore` is gitignored, so generate or decode it once after cloning):
+**Debug APK**:
 ```bash
 # If debug.keystore.base64 is present:
 base64 --decode debug.keystore.base64 > debug.keystore
 
-# Or create a fresh local debug keystore:
+# Or generate a local debug keystore:
 keytool -genkeypair -v -keystore debug.keystore -storepass android \
   -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
   -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
 
-# Build the debug APK:
 ./gradlew assembleDebug
 # Output: app/build/outputs/apk/debug/app-debug.apk
 ```
@@ -132,26 +167,13 @@ export KEY_PASSWORD="your-key-password"
 ./gradlew bundleRelease     # Signed AAB -> app/build/outputs/bundle/release/app-release.aab
 ```
 
-### Method 4: Export Directly from AI Studio
-You can also generate APKs/AABs or export a project ZIP directly from the **Settings** menu inside AI Studio without setting up Gradle locally.
-
----
-
-## How to Publish Publicly
-
-### Option A: Publish Free on GitHub Releases (Direct APK Download)
-1. Go to your GitHub repo → **Releases** → **Draft a new release**.
-2. Create a version tag (e.g., `v1.0.0`), add release notes, and attach your **signed `app-release.apk`**.
-3. Click **Publish release** — anyone can now download and install your app from that public link.
-
-### Option B: Publish on Google Play Store (Official Store Listing)
-1. Create a **Google Play Developer** account in [Google Play Console](https://play.google.com/console) (one-time $25 registration fee).
-2. Create a new app entry (name, description, category, app icon, screenshots, and a public privacy policy URL covering Google Sign-In and Cloud Firestore storage).
-3. Upload your **signed `app-release.aab`** (remember to register your release SHA-1/SHA-256 fingerprints in Firebase Console for Google Sign-In and App Check!).
-4. Complete Data Safety, Content Rating, and testing requirements, then submit for review.
+### Method 3: Build in Android Studio or AI Studio
+- **Android Studio**: Open the repo → **Build → Generate Signed App Bundle / APK...**
+- **AI Studio**: Use the **Settings** menu to export the project ZIP or generate an APK/AAB directly.
 
 ---
 
 ## Notes on Security
 - Never commit `.env` files, personal API keys, or release signing keystores (`.jks` / passwords) to a public repository.
-- No `GEMINI_API_KEY` is needed for Gemini features; Firebase AI Logic handles model access via App Check.
+- No `GEMINI_API_KEY` or Google Custom Search API key is needed.
+- `firestore.rules` stays locked down; user notes and study data are stored locally on the device via Room.

@@ -43,7 +43,7 @@ jobs:
           elif [ -f debug.keystore ]; then
             echo "Using existing/cached debug.keystore."
           else
-            echo "::warning::debug.keystore.base64 and DEBUG_KEYSTORE_BASE64 secret were not found. Generating a cached fallback debug.keystore so the APK can build — add the printed SHA-1 in Firebase Console once if Google Sign-In shows [16] Account reauth failed."
+            echo "::warning::debug.keystore.base64 and DEBUG_KEYSTORE_BASE64 secret were not found. Generating a cached fallback debug.keystore so the APK can build consistently across runs."
             keytool -genkeypair -v \
               -keystore debug.keystore \
               -storepass android \
@@ -126,7 +126,7 @@ jobs:
           print(f"Keystore SHA-1: {apk_sha1_colon}")
           print(f"google-services.json certificate_hash entries: {hashes}")
           if hashes and apk_sha1 and apk_sha1 not in hashes:
-              print(f"::warning::APK SHA-1 ({apk_sha1_colon}) is not yet listed in app/google-services.json. If Google Sign-In shows [16] Account reauth failed, add {apk_sha1_colon} in Firebase Console -> Project Settings -> Android app (com.aistudio.exammate.qrvktp) -> Add fingerprint (or set the DEBUG_KEYSTORE_BASE64 secret).")
+              print(f"::warning::APK SHA-1 ({apk_sha1_colon}) is not listed in app/google-services.json (fine for no-login mode; only needed if you later re-enable Google Sign-In).")
           PY
 
       - name: Make gradlew executable
