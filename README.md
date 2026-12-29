@@ -2,7 +2,7 @@
 
 > **Understand anything. Zero sign-in required.**
 
-ExamMate V100 is an **online, no-login** Android NotebookLM 2.0 workspace, multimodal Studio, and streaming AI tutor built with **Kotlin**, **Jetpack Compose**, **Material Design 3**, **Firebase AI Logic**, a **keyless Web Reference & URL Extractor**, and on-device **Room** persistence.
+ExamMate V100 is an **online, no-login** Android NotebookLM 2.0 workspace and streaming AI tutor built with **Kotlin**, **Jetpack Compose**, **Material Design 3**, **Firebase AI Logic**, a **keyless Web Reference & URL Extractor**, and on-device **Room** persistence.
 
 ---
 
@@ -23,13 +23,15 @@ ExamMate V100 is an **online, no-login** Android NotebookLM 2.0 workspace, multi
 
 ## What's New in This Version
 
-- **True NotebookLM 2.0 Workspace (`Notebooks` Tab)**:
+- **Streamlined App (Studio Removed)**: Removed the Media Studio tab and all media converters/generators (text-to-image, image-to-text, video-to-text, text-to-video, audio-to-video, video-to-audio, and Audio/Video Overviews) so ExamMate stays fast, focused, and free of paid image-model quota errors.
+- **Single Unified Gemini Tutor (`Tutor` Tab)**: Simplified to one Tutor with instant greeting replies, fast thinking for everyday questions, and high thinking for complex, coding, and math questions.
+- **Keyboard & Layout Fixes**: Fixed the white screen and shifting input bar when typing (`adjustResize` + clean inset handling), kept the **Home** `"Create new"` button on a single line, and preserved safe top status-bar spacing.
+- **Focused NotebookLM 2.0 Workspace (`Notebooks` Tab)**:
   - **Sources**: Checkboxes to include/exclude individual sources, **Select all**, inline source reader, and a unified **+ Add sources** sheet for **Website URLs** (live webpage text extraction), **YouTube links**, **Pasted text**, and **`.txt` / `.md` files**.
   - **Grounded Chat**: **Notebook Guide** overview card + clickable suggested questions, clickable **`[1] Source Title`** citations, **`Save to note`** on any answer, and **Strict source-only** mode.
-  - **Studio**: Two-host **Audio Overview** Deep Dive (`.wav` podcast synthesis + inline Play/Pause/Scrub player), **Video Overview** (jumps into Media Studio pre-loaded with your notebook), plus **Study Guide**, **Briefing Doc**, **Mind Map**, **Glossary**, **Worksheet**, **Key Notes**, **Flashcards**, **Practice Quiz**, and saved Studio notes.
-- **Status Bar Spacing Fix**: Edge-to-edge top bar now properly respects Android `statusBars` and display cutouts so the menu button (`≡`), title, and `V100` badge never collide with the clock or battery icons.
-- **Resilient Online Tutor & Signed Release APK**: `ExamMate.apk` now ships as a signed release build with reCAPTCHA App Check, plus automatic failover to the **Keyless Web Reference Explainer** (Wikipedia, DuckDuckGo, Free Dictionary, and `MathStepSolver`) whenever Firebase App Check or quota limits trigger.
-- **Clean On-Device Storage (Room)**: All notebooks, sources, Studio outputs, chats, flashcards, quizzes, tasks, projects, and memories persist privately on-device with zero login walls.
+  - **Notes & Study Artifacts**: Generate **Study Guide**, **Briefing Doc**, **Mind Map**, **Glossary**, **Worksheet**, **Key Notes**, **Flashcards**, **Practice Quiz**, and saved notes.
+- **Resilient Online Tutor & Signed Release APK**: `ExamMate.apk` ships as a signed release build with reCAPTCHA App Check, plus automatic failover to the **Keyless Web Reference Explainer** (Wikipedia, DuckDuckGo, Free Dictionary, and `MathStepSolver`) whenever Firebase App Check or quota limits trigger.
+- **Clean On-Device Storage (Room)**: All notebooks, sources, study artifacts, chats, flashcards, quizzes, tasks, projects, and memories persist privately on-device with zero login walls.
 
 ---
 
@@ -37,22 +39,15 @@ ExamMate V100 is an **online, no-login** Android NotebookLM 2.0 workspace, multi
 
 ### 1. NotebookLM 2.0 Notebooks
 - **Multi-Source Notebooks**: Import live **Website URLs** (`WebReferenceExplainer.fetchUrlAsSource`), **YouTube** video info/transcripts, pasted lecture notes, or `.txt`/`.md` files.
-- **Source Checkboxes**: Toggle which sources feed into **Chat** and **Studio** generators in real time.
-- **Audio Overview & Video Overview**: Generate a two-host **Alex & Maya** Deep Dive `.wav` podcast inside any notebook or launch a narrated **MP4 Video Overview** across 8 visual styles.
-- **Save to Note**: Pin any AI chat response or custom note directly into the notebook's Studio shelf.
+- **Source Checkboxes**: Toggle which sources feed into **Chat** and **Notes** generators in real time.
+- **Save to Note**: Pin any AI chat response or custom note directly into the notebook's Notes shelf.
 
 ### 2. Live AI Tutor (`Tutor` Tab)
 - **Streaming Responses**: Powered by `Firebase.ai` (`gemini-4-hydrogen` primary, `gemini-3.5-flash-lite` auto failover) with **no client-side `GEMINI_API_KEY` required**.
 - **Automatic Online Fallback**: On App Check attestation mismatches, rate limits, or transient errors, queries automatically resolve via **Wikipedia**, **DuckDuckGo Instant Answers**, **Free Dictionary API**, and **MathStepSolver**.
 - **Multimodal Vision**: Attach textbook, diagram, or handwritten problem photos via Android's zero-permission **Photo Picker** (`PickVisualMedia`).
 
-### 3. Multimodal Media Studio (`Studio` Tab)
-Create and convert study media directly on your phone:
-- **Text → Video** & **Audio → Video**: Structured storyboards, AI visuals (`gemini-nano-banana-2.1`) or your selected photos, `TextToSpeech` narration (`.wav`), and rendered **H.264/AAC MP4** videos.
-- **Video → Text**, **Image → Text**, **Text → Image**, and offline **Video → Audio (`.m4a`)**.
-- **8 Visual Genres**: **Whiteboard**, **Comic**, **Anime**, **Watercolor**, **3D Cartoon**, **Chalkboard**, **Editorial**, and **Cinematic**.
-
-### 4. Study Hub & Connected Google Apps
+### 3. Study Hub & Connected Google Apps
 - **Study Hub**: 9 AI study tools, interactive flip **Flashcards**, and MCQ **Quizzes** with explanations and local score history.
 - **Connected Google Apps**: One-tap intents for 14 Google apps (Drive, Docs, Sheets, Slides, NotebookLM, Calendar event export, Keep, Tasks, Gmail drafts, Classroom, Meet, YouTube, Search, Maps).
 
@@ -67,8 +62,7 @@ Create and convert study media directly on your phone:
 app/src/main/java/com/example/
 ├── MainActivity.kt               # App Check init, safe status-bar insets, sidebar & tabs
 ├── ai/
-│   ├── ExamMateAiEngine.kt       # Firebase.ai streaming, Notebook overview/audio & failover
-│   ├── MediaAiEngine.kt          # Storyboards, video/image/audio AI + storyboard fallback
+│   ├── ExamMateAiEngine.kt       # Firebase.ai streaming, Notebook overview & failover
 │   ├── WebReferenceExplainer.kt  # URL extractor, Wikipedia/DuckDuckGo/Dictionary & fallbacks
 │   └── MathStepSolver.kt         # Safe recursive-descent math & equation step solver
 ├── core/
@@ -79,15 +73,11 @@ app/src/main/java/com/example/
 │   ├── local/                    # Room Entities, DAO & ExamMateDatabase
 │   ├── model/                    # Domain models & CurriculumCatalog
 │   └── repository/               # On-device Room ExamMateRepository
-├── media/
-│   ├── MediaExportHelper.kt      # Zero-permission pickers, keyframes, MediaStore & FileProvider
-│   └── StudioMediaProcessor.kt   # Video->Audio (.m4a), TTS (.wav) & H.264/AAC MP4 assembler
 └── ui/
     ├── components/               # EditorialCard, FloatingGlassBar, HairlineDivider, FormattedTutorText
-    ├── screens/                  # Home, Tutor, Notebooks (Sources/Chat/Studio), Study, Hub
-    │   └── studio/               # MediaStudioScreen, StudioConverterPanels, StudioMediaPlayers
+    ├── screens/                  # Home, Tutor, Notebooks (Sources/Chat/Notes), Study, Hub
     ├── theme/                    # Neutral editorial tokens, Inter + JetBrains Mono
-    └── viewmodel/                # ExamMateViewModel & MediaStudioViewModel
+    └── viewmodel/                # ExamMateViewModel
 ```
 
 ---
