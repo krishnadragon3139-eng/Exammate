@@ -8,11 +8,10 @@ ExamMate V100 is an **online, no-login** Android NotebookLM 2.0 workspace and st
 
 ## Download the Android APK
 
-**[⬇️ Download `ExamMate.apk` (Recommended Release Build)](https://github.com/krishnadragon3139-eng/Exammate/releases/latest/download/ExamMate.apk)**
+**[⬇️ Download `ExamMate.apk` (Latest Signed Release)](https://github.com/krishnadragon3139-eng/Exammate/releases/latest/download/ExamMate.apk)**
 
-- Alternate build: [`ExamMate-debug.apk`](https://github.com/krishnadragon3139-eng/Exammate/releases/latest/download/ExamMate-debug.apk)
-- Source code archive: [`ExamMate-source.zip`](https://github.com/krishnadragon3139-eng/Exammate/releases/latest/download/ExamMate-source.zip) (or browse the [Releases page](https://github.com/krishnadragon3139-eng/Exammate/releases) for built-in **Source code** zips)
-- *(After syncing updates to GitHub, wait ~2 minutes for the **Build Android APK** workflow in [Actions](https://github.com/krishnadragon3139-eng/Exammate/actions) to finish refreshing `ExamMate.apk`, `ExamMate-debug.apk`, and `ExamMate-source.zip`.)*
+- Browse the [Releases page](https://github.com/krishnadragon3139-eng/Exammate/releases) for **`ExamMate.apk`** and the two **Source code** archives (`Source code (zip)` and `Source code (tar.gz)`).
+- *(After syncing updates to GitHub, wait ~2 minutes for the **Build Android APK** workflow in [Actions](https://github.com/krishnadragon3139-eng/Exammate/actions) to delete the old release and publish the fresh one.)*
 
 ### How to Install on Android
 1. Tap **Download `ExamMate.apk`** above (uses release App Check attestation on phones).
