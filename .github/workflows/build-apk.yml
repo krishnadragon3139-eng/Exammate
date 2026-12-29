@@ -10,6 +10,8 @@ on:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -141,3 +143,19 @@ jobs:
           name: ExamMate-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
+
+      - name: Publish APK to GitHub Releases
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk ExamMate-debug.apk
+          if gh release view latest --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload latest ExamMate-debug.apk --repo "${{ github.repository }}" --clobber
+          else
+            gh release create latest ExamMate-debug.apk \
+              --repo "${{ github.repository }}" \
+              --target "${{ github.sha }}" \
+              --title "ExamMate V100 (Latest APK)" \
+              --notes "Latest auto-built Android APK (no sign-in required). Tap ExamMate-debug.apk below to download and install on Android."
+          fi

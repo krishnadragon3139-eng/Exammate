@@ -8,17 +8,16 @@ ExamMate V100 is an **online, no-login** Android study ecosystem, NotebookLM-sty
 
 ## Download the Android APK
 
-**[⬇️ Download `ExamMate-debug.apk` (`releases/ExamMate-debug.apk`)](./releases/ExamMate-debug.apk)**
+**[⬇️ Download `ExamMate-debug.apk` (Latest GitHub Release)](https://github.com/krishnadragon3139-eng/Exammate/releases/latest/download/ExamMate-debug.apk)**
 
-> **Download this file (`releases/ExamMate-debug.apk`, ~34 MB) to install ExamMate V100 directly on your Android phone.**
+> **Download `ExamMate-debug.apk` from the link above (or from the [Releases page](https://github.com/krishnadragon3139-eng/Exammate/releases)) to install ExamMate V100 on your Android phone.**
+> *(After syncing this update to GitHub, wait ~2 minutes for the **Build Android APK** workflow in [Actions](https://github.com/krishnadragon3139-eng/Exammate/actions) to finish generating the release file — GitHub blocks large `.apk` binaries from being pushed directly into the `main` branch.)*
 
 ### How to Install on Android
-1. Tap the download link above (on GitHub, click **Download raw file** / **View raw**).
+1. Tap **Download `ExamMate-debug.apk`** above (or open **Releases** / **Actions → Build Android APK → Artifacts → `ExamMate-debug-apk`**).
 2. Open the downloaded **`ExamMate-debug.apk`** file from your browser or **Files** app.
 3. If prompted, allow **Install unknown apps** for your browser/file manager.
 4. Tap **Install** — ExamMate opens straight into the full workspace with **no sign-in, login, or SHA-1 fingerprint setup required**.
-
-*(Alternatively, you can always download the latest build from **GitHub → Actions → Build Android APK → Artifacts → `ExamMate-debug-apk`**.)*
 
 ---
 
@@ -28,7 +27,7 @@ ExamMate V100 is an **online, no-login** Android study ecosystem, NotebookLM-sty
 - **Online AI + Keyless Reference Explainer**: Live Gemini streaming via Firebase AI Logic with automatic failover to **Wikipedia**, **DuckDuckGo Instant Answers**, **Free Dictionary API**, and a built-in **Math Step Solver** (Google Custom Search removed).
 - **NotebookLM-Style Multimodal Media Studio**: Added **Video → Text**, **Text → Video**, **Image → Text**, **Text → Image**, **Video → Audio**, and **Audio → Video** across 8 visual genres (**Comic, Anime, Whiteboard, Watercolor, 3D Cartoon, Chalkboard, Editorial, Cinematic**).
 - **On-Device Persistence (Room)**: Notebooks, sources, outputs, chats, flashcards, quizzes, tasks, projects, study sessions, YouTube notes, memories, and profile are stored privately on your device using **Room** (SQLite).
-- **Resilient GitHub Actions APK Build**: Uses `DEBUG_KEYSTORE_BASE64` secret or `debug.keystore.base64` when present, otherwise caches a fallback debug keystore so CI builds don't fail.
+- **Auto-Published GitHub Release APK**: `.github/workflows/build-apk.yml` automatically builds and publishes `ExamMate-debug.apk` to GitHub Releases on every push.
 
 ---
 
@@ -85,8 +84,8 @@ Launch 14 Google apps directly using standard Android Intents, the Share Sheet, 
 - **On-Device Media Pipeline**: `MediaExtractor`, `MediaMuxer`, `MediaCodec` (H.264 + AAC), `TextToSpeech`, `MediaStore`, and `FileProvider` with zero broad storage permissions.
 
 ```text
-releases/
-└── ExamMate-debug.apk            # Ready-to-download Android APK (~34 MB)
+.github/workflows/
+└── build-apk.yml                 # Auto-builds & publishes ExamMate-debug.apk to GitHub Releases
 
 app/src/main/java/com/example/
 ├── MainActivity.kt               # App Check init, direct workspace launch, sidebar & reading column
@@ -133,8 +132,7 @@ app/src/main/java/com/example/
 This repo includes `.github/workflows/build-apk.yml`.
 1. Open your GitHub repo → **Actions** tab.
 2. Select the latest **Build Android APK** run (or click **Run workflow**).
-3. Scroll down to **Artifacts** and download **`ExamMate-debug-apk`**.
-4. Unzip to get `app-debug.apk` and install it on your Android phone.
+3. Download **`ExamMate-debug.apk`** directly from **Releases** (or unzip `ExamMate-debug-apk` under **Artifacts**) and install it on your Android phone.
 
 > **Tip for Firebase AI Logic in GitHub builds:** Add your `app/google-services.json` contents to a GitHub repository secret named **`GOOGLE_SERVICES_JSON`**. Note that standalone *debug* APKs built outside AI Studio don't receive an App Check debug token intent extra, so if Firebase AI Logic returns HTTP 403 on a debug build, register the device's App Check debug token in Firebase Console or build a signed *release* APK (which uses reCAPTCHA App Check).
 
