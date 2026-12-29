@@ -135,11 +135,12 @@ jobs:
       - name: Build Signed Release APK & Debug APK
         run: ./gradlew assembleRelease assembleDebug --no-daemon
 
-      - name: Stage APK filenames
+      - name: Stage APK & source code files
         run: |
           cp app/build/outputs/apk/release/app-release.apk ExamMate.apk
           cp app/build/outputs/apk/debug/app-debug.apk ExamMate-debug.apk
-          ls -lh ExamMate.apk ExamMate-debug.apk
+          git archive --format=zip --output=ExamMate-source.zip HEAD
+          ls -lh ExamMate.apk ExamMate-debug.apk ExamMate-source.zip
 
       - name: Upload Release APK artifact
         uses: actions/upload-artifact@v4
@@ -155,18 +156,23 @@ jobs:
           path: ExamMate-debug.apk
           retention-days: 30
 
-      - name: Publish APKs to GitHub Releases
+      - name: Publish APKs & source code to GitHub Releases
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          NOTES="Latest ExamMate V100 (NotebookLM 2.0 Edition — no sign-in required). Recommended for Android phones: download ExamMate.apk (signed release build with reCAPTCHA App Check + automatic online Reference Explainer failover)."
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -fa latest -m "ExamMate V100 (Latest)" "${{ github.sha }}"
+          git push origin refs/tags/latest --force
+
+          NOTES="Latest ExamMate V100 (no sign-in required). Updated with Studio removal, unified Gemini Tutor (fast & high thinking), keyboard white-screen fix, single-line Home button, and NotebookLM 2.0 Notes/Study artifacts. Download ExamMate.apk (recommended signed release build) or ExamMate-source.zip for the latest source code."
           if gh release view latest --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload latest ExamMate.apk ExamMate-debug.apk --repo "${{ github.repository }}" --clobber
+            gh release upload latest ExamMate.apk ExamMate-debug.apk ExamMate-source.zip --repo "${{ github.repository }}" --clobber
+            gh release edit latest --repo "${{ github.repository }}" --title "ExamMate V100 (Latest APK)" --notes "$NOTES"
           else
-            gh release create latest ExamMate.apk ExamMate-debug.apk \
+            gh release create latest ExamMate.apk ExamMate-debug.apk ExamMate-source.zip \
               --repo "${{ github.repository }}" \
-              --target "${{ github.sha }}" \
               --title "ExamMate V100 (Latest APK)" \
               --notes "$NOTES"
           fi
