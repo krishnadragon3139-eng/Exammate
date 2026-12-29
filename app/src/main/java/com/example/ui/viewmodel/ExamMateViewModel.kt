@@ -1,5 +1,6 @@
 package com.example.ui.viewmodel
 
+import android.app.Application
 import android.graphics.Bitmap
 import android.util.Log
 import androidx.lifecycle.ViewModel
@@ -22,6 +23,8 @@ import com.example.data.model.StudyTask
 import com.example.data.model.UserProfile
 import com.example.data.model.YoutubeStudyItem
 import com.example.data.repository.ExamMateRepository
+import com.example.media.MediaExportHelper
+import com.example.media.StudioMediaProcessor
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -37,15 +40,25 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.io.File
+import java.util.UUID
 
 data class QuizSessionState(
     val title: String = "",
     val subject: String = "General",
-    val examName: String = "Gemini Practice",
+    val examName: String = "Practice Quiz",
     val questions: List<GeneratedQuizQuestion> = emptyList(),
     val currentIndex: Int = 0,
     val selectedAnswers: Map<Int, Int> = emptyMap(),
     val submitted: Boolean = false
+)
+
+data class NotebookChatTurn(
+    val id: String = UUID.randomUUID().toString(),
+    val role: String,
+    val text: String,
+    val modelUsed: String = "",
+    val citations: List<String> = emptyList()
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -53,6 +66,7 @@ class ExamMateViewModel(
     private val uid: String,
     private val displayName: String,
     private val repo: ExamMateRepository,
+    private val appContext: Application? = null,
     private val ai: ExamMateAiEngine = ExamMateAiEngine()
 ) : ViewModel() {
 
@@ -137,6 +151,53 @@ class ExamMateViewModel(
 
     private val _notebookCitations = MutableStateFlow<List<String>>(emptyList())
     val notebookCitations: StateFlow<List<String>> = _notebookCitations.asStateFlow()
+
+    // NotebookLM 2.0 enhanced state: checked sources, multi-turn chat, overview, Audio Overview WAV
+    private val _selectedSourceIds = MutableStateFlow<Set<String>>(emptySet())
+    val selectedSourceIds: StateFlow<Set<String>> = _selectedSourceIds.asStateFlow()
+
+    private var knownSourceIds: Set<String> = emptySet()
+
+    private val _notebookChatTurns = MutableStateFlow<List<NotebookChatTurn>>(emptyList())
+    val notebookChatTurns: StateFlow<List<NotebookChatTurn>> = _notebookChatTurns.asStateFlow()
+
+    private val _notebookOverviewSummary = MutableStateFlow("")
+    val notebookOverviewSummary: StateFlow<String> = _notebookOverviewSummary.asStateFlow()
+
+    private val _notebookSuggestedQuestions = MutableStateFlow<List<String>>(emptyList())
+    val notebookSuggestedQuestions: StateFlow<List<String>> = _notebookSuggestedQuestions.asStateFlow()
+
+    private val _audioOverviewBusy = MutableStateFlow(false)
+    val audioOverviewBusy: StateFlow<Boolean> = _audioOverviewBusy.asStateFlow()
+
+    private val _audioOverviewFile = MutableStateFlow<File?>(null)
+    val audioOverviewFile: StateFlow<File?> = _audioOverviewFile.asStateFlow()
+
+    private val _pendingStudioVideoTopic = MutableStateFlow<String?>(null)
+    val pendingStudioVideoTopic: StateFlow<String?> = _pendingStudioVideoTopic.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            activeSources.collect { sources ->
+                val incomingIds = sources.map { it.id }.toSet()
+                val added = incomingIds - knownSourceIds
+                val current = _selectedSourceIds.value
+                _selectedSourceIds.value = (current intersect incomingIds) + added
+                knownSourceIds = incomingIds
+
+                val nbId = _activeNotebookId.value
+                val nb = notebooks.value.firstOrNull { it.id == nbId }
+                if (nb != null) {
+                    val checked = sources.filter { it.id in _selectedSourceIds.value }.ifEmpty { sources }
+                    val (summary, questions) = runCatching {
+                        ai.generateNotebookOverview(nb.title, checked, profile.value.defaultModel)
+                    }.getOrElse { "" to emptyList() }
+                    _notebookOverviewSummary.value = summary
+                    _notebookSuggestedQuestions.value = questions
+                }
+            }
+        }
+    }
 
     // Study Tools & Quiz State
     private val _toolBusy = MutableStateFlow(false)
@@ -317,11 +378,34 @@ class ExamMateViewModel(
         }
     }
 
-    // --- Cloud Notebooks + Gemini NotebookLM ---
+    // --- Notebooks + NotebookLM 2.0 ---
     fun selectNotebook(notebookId: String?) {
+        if (_activeNotebookId.value != notebookId) {
+            knownSourceIds = emptySet()
+            _selectedSourceIds.value = emptySet()
+            _notebookChatTurns.value = emptyList()
+            _notebookOverviewSummary.value = ""
+            _notebookSuggestedQuestions.value = emptyList()
+            _audioOverviewFile.value = null
+        }
         _activeNotebookId.value = notebookId
         _notebookAnswer.value = ""
         _notebookCitations.value = emptyList()
+    }
+
+    fun toggleSourceSelected(sourceId: String) {
+        val cur = _selectedSourceIds.value
+        _selectedSourceIds.value = if (sourceId in cur) cur - sourceId else cur + sourceId
+    }
+
+    fun setAllSourcesSelected(selectAll: Boolean) {
+        _selectedSourceIds.value = if (selectAll) activeSources.value.map { it.id }.toSet() else emptySet()
+    }
+
+    private fun selectedOrAllSources(): List<NotebookSource> {
+        val all = activeSources.value
+        val checked = _selectedSourceIds.value
+        return all.filter { it.id in checked }
     }
 
     fun createNotebook(title: String, subject: String, level: String, description: String) {
@@ -329,8 +413,8 @@ class ExamMateViewModel(
         viewModelScope.launch {
             repo.createNotebook(title, subject, level, description)
                 .onSuccess { id ->
-                    _activeNotebookId.value = id
-                    _snackbarMessage.value = "Notebook created in cloud"
+                    selectNotebook(id)
+                    _snackbarMessage.value = "Notebook created"
                 }
                 .onFailure { _snackbarMessage.value = it.localizedMessage ?: "Failed to create notebook" }
         }
@@ -338,7 +422,7 @@ class ExamMateViewModel(
 
     fun deleteNotebook(id: String) {
         viewModelScope.launch {
-            if (_activeNotebookId.value == id) _activeNotebookId.value = null
+            if (_activeNotebookId.value == id) selectNotebook(null)
             repo.deleteNotebook(id)
         }
     }
@@ -347,8 +431,36 @@ class ExamMateViewModel(
         if (content.isBlank()) return
         viewModelScope.launch {
             repo.addSource(notebookId, title, sourceType, content, referenceUrl)
-                .onSuccess { _snackbarMessage.value = "Source synced to cloud" }
+                .onSuccess { _snackbarMessage.value = "Source added" }
                 .onFailure { _snackbarMessage.value = it.localizedMessage ?: "Failed to save source" }
+        }
+    }
+
+    fun importUrlSource(notebookId: String, url: String, customTitle: String = "", extraNotes: String = "") {
+        val cleanUrl = url.trim()
+        if (cleanUrl.isBlank() || _notebookBusy.value) return
+        viewModelScope.launch {
+            _notebookBusy.value = true
+            try {
+                val isYt = "youtube.com" in cleanUrl.lowercase() || "youtu.be" in cleanUrl.lowercase()
+                val fetched = ai.fetchUrlAsSource(cleanUrl)
+                val (autoTitle, autoBody) = fetched.getOrElse {
+                    (customTitle.ifBlank { cleanUrl }) to "Reference link: $cleanUrl"
+                }
+                val finalTitle = customTitle.trim().ifBlank { autoTitle }
+                val finalBody = listOf(extraNotes.trim(), autoBody).filter { it.isNotBlank() }.joinToString("\n\n")
+                repo.addSource(
+                    notebookId = notebookId,
+                    title = finalTitle,
+                    sourceType = if (isYt) "YOUTUBE" else "URL",
+                    content = finalBody,
+                    referenceUrl = cleanUrl
+                ).onSuccess {
+                    _snackbarMessage.value = if (fetched.isSuccess) "Extracted & added $finalTitle" else "Link added to sources"
+                }
+            } finally {
+                _notebookBusy.value = false
+            }
         }
     }
 
@@ -358,15 +470,16 @@ class ExamMateViewModel(
 
     fun askNotebook(question: String, strictSourceOnly: Boolean) {
         val clean = question.trim()
-        val sources = activeSources.value
+        val sources = selectedOrAllSources()
         if (clean.isBlank() || _notebookBusy.value) return
         if (sources.isEmpty()) {
-            _snackbarMessage.value = "Add at least one source first"
+            _snackbarMessage.value = if (activeSources.value.isEmpty()) "Add at least one source first" else "Check at least one source to ask"
             return
         }
         viewModelScope.launch {
             _notebookBusy.value = true
             _notebookAnswer.value = ""
+            _notebookChatTurns.value = _notebookChatTurns.value + NotebookChatTurn(role = "user", text = clean)
             try {
                 val res = ai.answerFromSources(
                     question = clean,
@@ -375,8 +488,14 @@ class ExamMateViewModel(
                     preferredModel = profile.value.defaultModel,
                     onChunk = { _notebookAnswer.value = it }
                 )
-                _notebookAnswer.value = res.text
+                _notebookAnswer.value = ""
                 _notebookCitations.value = res.citedSourceTitles
+                _notebookChatTurns.value = _notebookChatTurns.value + NotebookChatTurn(
+                    role = "model",
+                    text = res.text,
+                    modelUsed = res.modelUsed,
+                    citations = res.citedSourceTitles
+                )
             } catch (e: TimeoutCancellationException) {
                 _snackbarMessage.value = "Notebook synthesis timed out."
             } catch (e: CancellationException) {
@@ -386,14 +505,30 @@ class ExamMateViewModel(
                 _snackbarMessage.value = e.localizedMessage ?: "Notebook Q&A failed"
             } finally {
                 _notebookBusy.value = false
+                _notebookAnswer.value = ""
+            }
+        }
+    }
+
+    fun saveCustomNoteToNotebook(notebookId: String, title: String, content: String, outputType: String = "NOTES") {
+        if (content.isBlank()) return
+        viewModelScope.launch {
+            repo.saveOutput(
+                notebookId = notebookId,
+                title = title.ifBlank { "Saved Note" },
+                outputType = outputType,
+                content = content,
+                modelUsed = "Saved to Studio"
+            ).onSuccess {
+                _snackbarMessage.value = "Saved to Studio notes"
             }
         }
     }
 
     fun generateNotebookOutput(notebook: Notebook, outputType: String) {
-        val sources = activeSources.value
+        val sources = selectedOrAllSources()
         if (sources.isEmpty() || _notebookBusy.value) {
-            if (sources.isEmpty()) _snackbarMessage.value = "Add at least one source first"
+            if (sources.isEmpty()) _snackbarMessage.value = "Select or add at least one source first"
             return
         }
         viewModelScope.launch {
@@ -408,11 +543,13 @@ class ExamMateViewModel(
                     onChunk = { _notebookAnswer.value = it }
                 )
                 val safeType = if (outputType == "SUMMARY") "NOTES" else outputType
-                val label = outputType.replace('_', ' ')
+                val label = when (outputType) {
+                    "SUMMARY" -> "Briefing Doc"
+                    else -> outputType.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }
+                }
                 repo.saveOutput(notebook.id, "${notebook.title} — $label", safeType, res.text, res.modelUsed)
-                _notebookAnswer.value = res.text
                 _notebookCitations.value = res.citedSourceTitles
-                _snackbarMessage.value = "$label saved to cloud!"
+                _snackbarMessage.value = "$label created in Studio"
             } catch (e: TimeoutCancellationException) {
                 _snackbarMessage.value = "Generation timed out."
             } catch (e: CancellationException) {
@@ -422,8 +559,76 @@ class ExamMateViewModel(
                 _snackbarMessage.value = e.localizedMessage ?: "Notebook generation failed"
             } finally {
                 _notebookBusy.value = false
+                _notebookAnswer.value = ""
             }
         }
+    }
+
+    fun generateAudioOverview(notebook: Notebook) {
+        val sources = selectedOrAllSources()
+        if (sources.isEmpty()) {
+            _snackbarMessage.value = "Select or add at least one source first"
+            return
+        }
+        if (_audioOverviewBusy.value) return
+        viewModelScope.launch {
+            _audioOverviewBusy.value = true
+            try {
+                val res = ai.generateAudioOverviewScript(
+                    notebookTitle = notebook.title,
+                    sources = sources,
+                    preferredModel = profile.value.defaultModel
+                )
+                repo.saveOutput(
+                    notebookId = notebook.id,
+                    title = "${notebook.title} — Audio Overview",
+                    outputType = "AUDIO_OVERVIEW",
+                    content = res.text,
+                    modelUsed = res.modelUsed
+                )
+                val ctx = appContext
+                if (ctx != null) {
+                    val spokenText = res.text
+                        .replace(Regex("[#*`_]"), "")
+                        .replace(Regex("(Alex|Maya):", RegexOption.IGNORE_CASE), "")
+                        .take(3600)
+                    val outWav = File(
+                        MediaExportHelper.exportsDir(ctx),
+                        "audio_overview_${notebook.id.take(8)}_${System.currentTimeMillis()}.wav"
+                    )
+                    val ok = StudioMediaProcessor.synthesizeNarrationWav(ctx, spokenText, outWav)
+                    if (ok) {
+                        _audioOverviewFile.value = outWav
+                        _snackbarMessage.value = "Audio Overview ready to play!"
+                    } else {
+                        _snackbarMessage.value = "Audio Overview script saved to Studio"
+                    }
+                } else {
+                    _snackbarMessage.value = "Audio Overview script saved to Studio"
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(tag, "Audio Overview failed", e)
+                _snackbarMessage.value = e.localizedMessage ?: "Audio Overview failed"
+            } finally {
+                _audioOverviewBusy.value = false
+            }
+        }
+    }
+
+    fun prepareVideoOverviewTopic(notebook: Notebook) {
+        val sources = selectedOrAllSources()
+        if (sources.isEmpty()) {
+            _snackbarMessage.value = "Select or add at least one source first"
+            return
+        }
+        val combined = sources.take(6).joinToString("\n\n") { "[${it.title}]\n${it.content.take(1200)}" }
+        _pendingStudioVideoTopic.value = "Notebook: ${notebook.title}\n$combined"
+    }
+
+    fun consumePendingStudioVideoTopic() {
+        _pendingStudioVideoTopic.value = null
     }
 
     fun deleteNotebookOutput(notebookId: String, outputId: String) {
@@ -431,9 +636,9 @@ class ExamMateViewModel(
     }
 
     fun buildFlashcardsFromNotebook(notebook: Notebook, count: Int = 6) {
-        val sources = activeSources.value
+        val sources = selectedOrAllSources()
         if (sources.isEmpty()) {
-            _snackbarMessage.value = "Add sources first"
+            _snackbarMessage.value = "Select or add sources first"
             return
         }
         viewModelScope.launch {
@@ -444,7 +649,7 @@ class ExamMateViewModel(
                 drafts.forEach { d ->
                     repo.addFlashcard(notebook.title, notebook.subject, d.question, d.answer, d.difficulty, "Notebook: ${notebook.title}", notebook.id)
                 }
-                _snackbarMessage.value = "Saved ${drafts.size} Gemini flashcards!"
+                _snackbarMessage.value = "Saved ${drafts.size} flashcards!"
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -457,9 +662,9 @@ class ExamMateViewModel(
     }
 
     fun launchQuizFromNotebook(notebook: Notebook, count: Int = 5) {
-        val sources = activeSources.value
+        val sources = selectedOrAllSources()
         if (sources.isEmpty()) {
-            _snackbarMessage.value = "Add sources first"
+            _snackbarMessage.value = "Select or add sources first"
             return
         }
         viewModelScope.launch {
@@ -470,7 +675,7 @@ class ExamMateViewModel(
                 _quizState.value = QuizSessionState(
                     title = "${notebook.title} Quiz",
                     subject = notebook.subject,
-                    examName = "Gemini Notebook Quiz",
+                    examName = "NotebookLM Quiz",
                     questions = questions
                 )
             } catch (e: CancellationException) {
@@ -518,7 +723,7 @@ class ExamMateViewModel(
     fun addFlashcard(topic: String, subject: String, question: String, answer: String, difficulty: String = "MEDIUM") {
         viewModelScope.launch {
             repo.addFlashcard(topic, subject, question, answer, difficulty, "Manual")
-                .onSuccess { _snackbarMessage.value = "Flashcard saved to cloud" }
+                .onSuccess { _snackbarMessage.value = "Flashcard saved" }
         }
     }
 
@@ -529,9 +734,9 @@ class ExamMateViewModel(
             try {
                 val drafts = ai.generateFlashcards(topic.ifBlank { subject }, subject, notes, count, profile.value.defaultModel)
                 drafts.forEach { d ->
-                    repo.addFlashcard(topic.ifBlank { subject }, subject, d.question, d.answer, d.difficulty, "Gemini AI")
+                    repo.addFlashcard(topic.ifBlank { subject }, subject, d.question, d.answer, d.difficulty, "ExamMate AI")
                 }
-                _snackbarMessage.value = "Added ${drafts.size} Gemini flashcards!"
+                _snackbarMessage.value = "Added ${drafts.size} flashcards!"
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -559,13 +764,13 @@ class ExamMateViewModel(
             _quizBusy.value = true
             try {
                 val notes = if (selectedNotebookId != null && selectedNotebookId == _activeNotebookId.value) {
-                    activeSources.value.joinToString("\n\n") { it.content }
+                    selectedOrAllSources().joinToString("\n\n") { it.content }
                 } else ""
                 val questions = ai.generateQuiz(cleanTopic, subject, notes, count, profile.value.defaultModel)
                 _quizState.value = QuizSessionState(
                     title = "$cleanTopic Quiz",
                     subject = subject,
-                    examName = "Gemini Practice",
+                    examName = "Practice Quiz",
                     questions = questions
                 )
             } catch (e: TimeoutCancellationException) {
@@ -606,7 +811,7 @@ class ExamMateViewModel(
         viewModelScope.launch {
             repo.recordQuiz(cur.title, cur.subject, cur.examName, cur.questions.size.toLong(), correct)
             repo.logSession(cur.subject, cur.title, 10L, "QUIZ")
-            _snackbarMessage.value = "Score synced: $correct/${cur.questions.size}"
+            _snackbarMessage.value = "Score saved: $correct/${cur.questions.size}"
         }
     }
 
@@ -624,7 +829,7 @@ class ExamMateViewModel(
     fun addTask(title: String, subject: String, dueMillis: Long, type: String, priority: String, notes: String = "") {
         viewModelScope.launch {
             repo.addTask(title, subject, dueMillis, type, priority, notes)
-                .onSuccess { _snackbarMessage.value = "Task synced to cloud" }
+                .onSuccess { _snackbarMessage.value = "Task saved" }
         }
     }
 
@@ -647,7 +852,7 @@ class ExamMateViewModel(
     fun logStudySession(subject: String, topic: String, minutes: Long, type: String) {
         viewModelScope.launch {
             repo.logSession(subject, topic, minutes, type)
-                .onSuccess { _snackbarMessage.value = "Logged ${minutes}m to cloud" }
+                .onSuccess { _snackbarMessage.value = "Logged ${minutes}m session" }
         }
     }
 
@@ -665,7 +870,7 @@ class ExamMateViewModel(
             try {
                 val res = ai.summarizeTranscript(item.title, text, profile.value.defaultModel)
                 repo.updateYoutubeSummary(item.id, res.text)
-                _snackbarMessage.value = "Gemini summary saved!"
+                _snackbarMessage.value = "Summary saved!"
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -692,11 +897,12 @@ class ExamMateViewModel(
         fun factory(
             uid: String,
             displayName: String,
-            repo: ExamMateRepository
+            repo: ExamMateRepository,
+            appContext: Application? = null
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                ExamMateViewModel(uid, displayName, repo) as T
+                ExamMateViewModel(uid, displayName, repo, appContext) as T
         }
     }
 }

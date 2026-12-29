@@ -177,7 +177,7 @@ fun UnconfiguredFirebaseScreen(
                             )
                         }
                         Text(
-                            text = "This build was created without app/google-services.json, so Google Sign-In, Cloud Notebooks, and Gemini AI are paused.",
+                            text = "This build was created without app/google-services.json, so live Gemini AI Logic is paused (local Notebooks, Studio, and Web Reference fallback still work).",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

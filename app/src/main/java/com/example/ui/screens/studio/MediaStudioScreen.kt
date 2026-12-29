@@ -86,12 +86,20 @@ fun MediaStudioScreen(
     notebooks: List<Notebook>,
     activeNotebookId: String?,
     activeSources: List<NotebookSource>,
+    pendingVideoTopic: String? = null,
+    onConsumePendingVideoTopic: () -> Unit = {},
     onSelectNotebook: (String?) -> Unit,
     onSaveNoteToNotebook: (notebookId: String, title: String, content: String) -> Unit,
     onNotify: (String) -> Unit,
     studioVm: MediaStudioViewModel = viewModel()
 ) {
     var mode by rememberSaveable { mutableStateOf(StudioMode.TEXT_TO_VIDEO) }
+
+    LaunchedEffect(pendingVideoTopic) {
+        if (!pendingVideoTopic.isNullOrBlank()) {
+            mode = StudioMode.TEXT_TO_VIDEO
+        }
+    }
 
     val pickedVideoMeta by studioVm.pickedVideoMeta.collectAsStateWithLifecycle()
     val pickedAudioMeta by studioVm.pickedAudioMeta.collectAsStateWithLifecycle()
@@ -180,6 +188,8 @@ fun MediaStudioScreen(
             StudioMode.TEXT_TO_VIDEO -> TextToVideoPanel(
                 notebooks = notebooks,
                 activeSources = activeSources,
+                pendingVideoTopic = pendingVideoTopic,
+                onConsumePendingVideoTopic = onConsumePendingVideoTopic,
                 onSelectNotebook = onSelectNotebook,
                 userPhotos = userSlideshowBitmaps,
                 onPickPhotos = studioVm::addSlideshowPhotos,
@@ -253,6 +263,8 @@ fun MediaStudioScreen(
 private fun TextToVideoPanel(
     notebooks: List<Notebook>,
     activeSources: List<NotebookSource>,
+    pendingVideoTopic: String?,
+    onConsumePendingVideoTopic: () -> Unit,
     onSelectNotebook: (String?) -> Unit,
     userPhotos: List<Bitmap>,
     onPickPhotos: (List<android.net.Uri>) -> Unit,
@@ -263,11 +275,19 @@ private fun TextToVideoPanel(
     onNotify: (String) -> Unit
 ) {
     var topicText by rememberSaveable { mutableStateOf("") }
-    var genre by rememberSaveable { mutableStateOf(VideoGenre.COMIC) }
+    var genre by rememberSaveable { mutableStateOf(VideoGenre.WHITEBOARD) }
     var sceneCount by rememberSaveable { mutableIntStateOf(3) }
     var useUserPhotos by rememberSaveable { mutableStateOf(false) }
     var showNotebookMenu by remember { mutableStateOf(false) }
     var pendingNotebook by remember { mutableStateOf<Notebook?>(null) }
+
+    LaunchedEffect(pendingVideoTopic) {
+        if (!pendingVideoTopic.isNullOrBlank()) {
+            topicText = pendingVideoTopic
+            onConsumePendingVideoTopic()
+            onNotify("Loaded active notebook sources for Video Overview")
+        }
+    }
 
     LaunchedEffect(pendingNotebook, activeSources) {
         val nb = pendingNotebook ?: return@LaunchedEffect

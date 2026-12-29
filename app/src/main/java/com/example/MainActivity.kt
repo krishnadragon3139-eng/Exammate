@@ -2,6 +2,7 @@ package com.example
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.core.animateDpAsState
@@ -18,13 +19,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -136,7 +142,8 @@ class MainActivity : ComponentActivity() {
                 factory = ExamMateViewModel.factory(
                     uid = uid,
                     displayName = "Scholar",
-                    repo = repo
+                    repo = repo,
+                    appContext = application
                 )
             )
             val profile by vm.profile.collectAsStateWithLifecycle()
@@ -171,10 +178,16 @@ private fun ExamMateAppShell(
     val notebooks by vm.notebooks.collectAsStateWithLifecycle()
     val activeNotebookId by vm.activeNotebookId.collectAsStateWithLifecycle()
     val activeSources by vm.activeSources.collectAsStateWithLifecycle()
+    val selectedSourceIds by vm.selectedSourceIds.collectAsStateWithLifecycle()
     val activeOutputs by vm.activeOutputs.collectAsStateWithLifecycle()
     val notebookBusy by vm.notebookBusy.collectAsStateWithLifecycle()
     val notebookAnswer by vm.notebookAnswer.collectAsStateWithLifecycle()
-    val notebookCitations by vm.notebookCitations.collectAsStateWithLifecycle()
+    val notebookChatTurns by vm.notebookChatTurns.collectAsStateWithLifecycle()
+    val notebookOverviewSummary by vm.notebookOverviewSummary.collectAsStateWithLifecycle()
+    val notebookSuggestedQuestions by vm.notebookSuggestedQuestions.collectAsStateWithLifecycle()
+    val audioOverviewBusy by vm.audioOverviewBusy.collectAsStateWithLifecycle()
+    val audioOverviewFile by vm.audioOverviewFile.collectAsStateWithLifecycle()
+    val pendingStudioVideoTopic by vm.pendingStudioVideoTopic.collectAsStateWithLifecycle()
 
     val flashcards by vm.flashcards.collectAsStateWithLifecycle()
     val quizzes by vm.quizzes.collectAsStateWithLifecycle()
@@ -189,7 +202,7 @@ private fun ExamMateAppShell(
     val quizState by vm.quizState.collectAsStateWithLifecycle()
     val snackbarMessage by vm.snackbarMessage.collectAsStateWithLifecycle()
 
-    var currentTab by remember { mutableStateOf(MainTab.HOME) }
+    var currentTab by rememberSaveable { mutableStateOf(MainTab.HOME) }
     var studyInitialTab by remember { mutableIntStateOf(0) }
     var hubSection by remember { mutableStateOf(HubSection.MENU) }
     var sidebarCollapsed by remember { mutableStateOf(false) }
@@ -215,6 +228,13 @@ private fun ExamMateAppShell(
         hubSection = target
         currentTab = MainTab.HUB
         scope.launch { drawerState.close() }
+    }
+
+    if (currentTab != MainTab.HOME && !(currentTab == MainTab.NOTEBOOKS && activeNotebookId != null)) {
+        BackHandler {
+            currentTab = MainTab.HOME
+            hubSection = HubSection.MENU
+        }
     }
 
     val sidebarContent: @Composable (Boolean, () -> Unit) -> Unit = { collapsed, onToggle ->
@@ -248,8 +268,17 @@ private fun ExamMateAppShell(
                         quizzes = quizzes,
                         tasks = tasks,
                         sessions = sessions,
+                        onOpenNotebook = { nbId ->
+                            vm.selectNotebook(nbId)
+                            navigateToTab(MainTab.NOTEBOOKS)
+                        },
+                        onCreateNotebook = vm::createNotebook,
                         onOpenChat = { navigateToTab(MainTab.CHAT) },
-                        onOpenNotebooks = { navigateToTab(MainTab.NOTEBOOKS) },
+                        onOpenNotebooks = {
+                            vm.selectNotebook(null)
+                            navigateToTab(MainTab.NOTEBOOKS)
+                        },
+                        onOpenStudio = { navigateToTab(MainTab.STUDIO) },
                         onOpenStudy = {
                             studyInitialTab = 2
                             navigateToTab(MainTab.STUDY)
@@ -282,17 +311,31 @@ private fun ExamMateAppShell(
                         notebooks = notebooks,
                         activeNotebookId = activeNotebookId,
                         sources = activeSources,
+                        selectedSourceIds = selectedSourceIds,
                         outputs = activeOutputs,
                         isBusy = notebookBusy,
-                        answerText = notebookAnswer,
-                        citations = notebookCitations,
+                        streamingAnswer = notebookAnswer,
+                        chatTurns = notebookChatTurns,
+                        overviewSummary = notebookOverviewSummary,
+                        suggestedQuestions = notebookSuggestedQuestions,
+                        audioOverviewBusy = audioOverviewBusy,
+                        audioOverviewFile = audioOverviewFile,
                         onSelectNotebook = vm::selectNotebook,
                         onCreateNotebook = vm::createNotebook,
                         onDeleteNotebook = vm::deleteNotebook,
+                        onToggleSourceSelected = vm::toggleSourceSelected,
+                        onSetAllSourcesSelected = vm::setAllSourcesSelected,
                         onAddSource = vm::addSource,
+                        onImportUrlSource = vm::importUrlSource,
                         onDeleteSource = vm::deleteSource,
                         onAskNotebook = vm::askNotebook,
+                        onSaveCustomNote = vm::saveCustomNoteToNotebook,
                         onGenerateOutput = vm::generateNotebookOutput,
+                        onGenerateAudioOverview = vm::generateAudioOverview,
+                        onLaunchVideoOverview = { nb ->
+                            vm.prepareVideoOverviewTopic(nb)
+                            navigateToTab(MainTab.STUDIO)
+                        },
                         onDeleteOutput = vm::deleteNotebookOutput,
                         onBuildFlashcards = { vm.buildFlashcardsFromNotebook(it) },
                         onLaunchQuiz = { vm.launchQuizFromNotebook(it) },
@@ -307,6 +350,8 @@ private fun ExamMateAppShell(
                         notebooks = notebooks,
                         activeNotebookId = activeNotebookId,
                         activeSources = activeSources,
+                        pendingVideoTopic = pendingStudioVideoTopic,
+                        onConsumePendingVideoTopic = vm::consumePendingStudioVideoTopic,
                         onSelectNotebook = vm::selectNotebook,
                         onSaveNoteToNotebook = { nbId, title, content ->
                             vm.addSource(nbId, title, "TEXT", content, null)
@@ -431,45 +476,58 @@ private fun ExamMateAppShell(
             ) {
                 Scaffold(
                     containerColor = MaterialTheme.colorScheme.background,
-                    contentWindowInsets = WindowInsets.safeDrawing,
+                    contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     topBar = {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Row(
+                        Surface(
+                            color = MaterialTheme.colorScheme.background,
+                            tonalElevation = 0.dp
+                        ) {
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(54.dp)
-                                    .padding(horizontal = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                    .windowInsetsPadding(
+                                        WindowInsets.statusBars.union(
+                                            WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
+                                        )
+                                    )
                             ) {
-                                IconButton(
-                                    onClick = { scope.launch { drawerState.open() } },
-                                    modifier = Modifier.testTag("sidebar_toggle_button")
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(52.dp)
+                                        .padding(horizontal = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Menu,
-                                        contentDescription = "Open navigation sidebar",
-                                        tint = MaterialTheme.colorScheme.onBackground
+                                    IconButton(
+                                        onClick = { scope.launch { drawerState.open() } },
+                                        modifier = Modifier.testTag("sidebar_toggle_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Menu,
+                                            contentDescription = "Open navigation sidebar",
+                                            tint = MaterialTheme.colorScheme.onBackground
+                                        )
+                                    }
+                                    Text(
+                                        text = when {
+                                            currentTab == MainTab.HUB && hubSection != HubSection.MENU -> hubSection.title
+                                            currentTab == MainTab.HOME -> "Exam Mate"
+                                            else -> stringResource(currentTab.labelRes)
+                                        },
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                        modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    EditorialTag(
+                                        text = "V100",
+                                        modifier = Modifier.padding(end = 10.dp)
                                     )
                                 }
-                                Text(
-                                    text = if (currentTab == MainTab.HUB && hubSection != HubSection.MENU) {
-                                        hubSection.title
-                                    } else {
-                                        stringResource(currentTab.labelRes)
-                                    },
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                EditorialTag(
-                                    text = "V100",
-                                    modifier = Modifier.padding(end = 10.dp)
-                                )
+                                HairlineDivider()
                             }
-                            HairlineDivider()
                         }
                     }
                 ) { innerPadding ->

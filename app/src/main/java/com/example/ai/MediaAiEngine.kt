@@ -350,12 +350,60 @@ class MediaAiEngine {
             appendLine("Topic / Source Material:")
             appendLine(topicOrNotes.take(7500))
         }
-        return parseStoryboardResponse(
-            runWithFallback(primaryStoryboardModel, fallbackStoryboardModel) { model, _ ->
-                val buf = StringBuilder()
-                model.generateContentStream(prompt).collect { buf.append(it.text.orEmpty()) }
-                buf.toString()
+        return try {
+            parseStoryboardResponse(
+                runWithFallback(primaryStoryboardModel, fallbackStoryboardModel) { model, _ ->
+                    val buf = StringBuilder()
+                    model.generateContentStream(prompt).collect { buf.append(it.text.orEmpty()) }
+                    buf.toString()
+                }
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Storyboard Gemini call fell back to structured note splitter", e)
+            buildStoryboardFallback(topicOrNotes, genre, sceneCount)
+        }
+    }
+
+    private fun buildStoryboardFallback(
+        topicOrNotes: String,
+        genre: VideoGenre,
+        sceneCount: Int
+    ): VideoStoryboard {
+        val sentences = topicOrNotes
+            .replace(Regex("\\[[^\\]]+\\]"), " ")
+            .split(Regex("(?<=[.!?\\n])\\s+"))
+            .map { it.trim().replace(Regex("\\s+"), " ") }
+            .filter { it.length >= 18 }
+        val title = sentences.firstOrNull()?.take(42)?.trimEnd('.', ':', ';')
+            ?.ifBlank { "Exam Mate Video Overview" } ?: "Exam Mate Video Overview"
+        val count = sceneCount.coerceIn(3, 5)
+        val scenes = (0 until count).map { idx ->
+            val chunk = if (sentences.isNotEmpty()) {
+                sentences.drop(idx * maxOf(1, sentences.size / count))
+                    .take(maxOf(1, sentences.size / count))
+                    .joinToString(" ")
+                    .take(210)
+            } else {
+                "Key concept ${idx + 1} exploring ${topicOrNotes.take(80)}."
             }
+            val heading = when (idx) {
+                0 -> "Introduction"
+                count - 1 -> "Key Takeaway"
+                else -> "Core Concept ${idx}"
+            }
+            StoryboardScene(
+                sceneTitle = heading,
+                narration = chunk.ifBlank { "Let's explore $heading in ${genre.label} style." },
+                visualPrompt = "Educational diagram illustrating: $chunk",
+                caption = chunk.take(64)
+            )
+        }
+        return VideoStoryboard(
+            title = title,
+            summary = sentences.take(2).joinToString(" ").ifBlank { topicOrNotes.take(220) },
+            scenes = scenes
         )
     }
 

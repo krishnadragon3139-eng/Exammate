@@ -692,7 +692,7 @@ private fun QuizTab(
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("Practice quiz", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "Generate multiple-choice questions with explanations and save scores to your account.",
+                            "Generate multiple-choice questions with explanations and save scores on your device.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

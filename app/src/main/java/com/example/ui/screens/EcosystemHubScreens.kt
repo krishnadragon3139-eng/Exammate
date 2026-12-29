@@ -431,7 +431,7 @@ private fun TasksPlannerView(
     var showAdd by remember { mutableStateOf(false) }
     val dateFmt = SimpleDateFormat("EEE, MMM d", Locale.getDefault())
     Column(modifier = modifier.fillMaxSize()) {
-        SubScreenHeader("Tasks", "Synced · export to Calendar", onBack) {
+        SubScreenHeader("Tasks", "Saved locally · export to Calendar", onBack) {
             IconButton(onClick = { showAdd = true }) {
                 Icon(Icons.Outlined.Add, contentDescription = "Add task")
             }

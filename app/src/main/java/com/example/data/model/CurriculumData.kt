@@ -146,22 +146,22 @@ object CurriculumCatalog {
 
     val integrations = listOf(
         EcosystemIntegration(
-            id = "firebase_auth",
-            name = "Google Sign-In",
+            id = "local_room_vault",
+            name = "On-Device Room Vault",
             category = "Core Active",
-            description = "Secure student authentication powered by Jetpack Credential Manager & Firebase Auth.",
+            description = "Instant no-login local SQLite storage preserving notebooks, sources, Studio outputs, chats, flashcards, tasks, and analytics.",
             status = IntegrationStatus.CONNECTED,
-            capabilities = listOf("Google OAuth ID token", "Persistent account sessions", "Multi-account isolation"),
-            setupNotes = "Active and provisioned for this app."
+            capabilities = listOf("Zero sign-in startup", "Offline-first persistence", "Full NotebookLM workspace"),
+            setupNotes = "Active locally via Room (exammate_local.db) — no account required."
         ),
         EcosystemIntegration(
-            id = "cloud_firestore",
-            name = "ExamMate Cloud Sync",
+            id = "web_reference_extractor",
+            name = "Web Reference & URL Extractor",
             category = "Core Active",
-            description = "Real-time cloud database preserving projects, chats, notebooks, cards, tasks, and analytics.",
+            description = "Keyless webpage & YouTube source importer plus Wikipedia, DuckDuckGo, Free Dictionary, and Math Step Solver fallback.",
             status = IntegrationStatus.CONNECTED,
-            capabilities = listOf("Per-user isolated storage", "Real-time listeners", "Offline write queuing"),
-            setupNotes = "Provisioned on dedicated Firestore Enterprise named database."
+            capabilities = listOf("Live webpage text extraction", "YouTube metadata fetch", "Automatic AI quota/token failover"),
+            setupNotes = "Active with zero client-side API keys required."
         ),
         EcosystemIntegration(
             id = "firebase_ai",

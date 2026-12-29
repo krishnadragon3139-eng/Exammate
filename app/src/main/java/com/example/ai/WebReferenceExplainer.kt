@@ -1,5 +1,7 @@
 package com.example.ai
 
+import com.example.data.model.GeneratedFlashcardDraft
+import com.example.data.model.GeneratedQuizQuestion
 import com.example.data.model.NotebookSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -63,7 +65,7 @@ class WebReferenceExplainer {
         )
 
         private val CONVERSATIONAL_SUFFIX = Regex(
-            "\\s+(?:in simple words|in short|in detail|in english|for exams?|for beginners?|step by step|with examples?|like a tutor|clearly|briefly|please|mean)\\s*[?.!]*$",
+            "\\s+(?:in simple words|in short|in detail|in english|for exams?|for beginners?|step by step|with examples?|like a tutor|clearly|briefly|please|mean|basics|fundamentals|overview|introduction)\\s*[?.!]*$",
             RegexOption.IGNORE_CASE
         )
 
@@ -381,6 +383,256 @@ class WebReferenceExplainer {
         val src = NotebookSource(id = "yt", title = title, sourceType = "YOUTUBE", content = transcript)
         return buildNotebookArtifact(title, "STUDY_GUIDE", listOf(src))
     }
+
+    suspend fun buildAudioOverviewScript(
+        notebookTitle: String,
+        sources: List<NotebookSource>
+    ): AiReplyResult = withContext(Dispatchers.IO) {
+        val sentences = extractAllSourceSentences(sources)
+        val terms = extractKeyTerms(sources)
+        val sourceNames = sources.take(6).map { it.title }.distinct()
+        val leadFacts = sentences.take(6)
+        val script = buildString {
+            appendLine("# Audio Overview: $notebookTitle")
+            appendLine("*Two-host Deep Dive generated from ${sources.size} selected source(s)*")
+            appendLine()
+            appendLine("**Alex:** Welcome back to Exam Mate Deep Dive! Today we are breaking down **$notebookTitle**, pulling straight from ${sourceNames.joinToString(", ") { "**$it**" }}.")
+            appendLine()
+            appendLine("**Maya:** Exactly, Alex. If you're revising this for an exam or trying to grasp the core narrative quickly, the big picture starts with **${terms.take(3).joinToString("**, **").ifBlank { notebookTitle }}**.")
+            appendLine()
+            if (leadFacts.isNotEmpty()) {
+                leadFacts.forEachIndexed { idx, s ->
+                    val speaker = if (idx % 2 == 0) "**Alex:**" else "**Maya:**"
+                    val transition = when (idx) {
+                        0 -> "Let's anchor on the first key idea from ${s.sourceTitle}: "
+                        1 -> "And what makes that click is this point: "
+                        2 -> "Building right on top of that — "
+                        3 -> "Here's an exam-worthy detail people often overlook: "
+                        4 -> "Connecting the dots back to the source material: "
+                        else -> "One last takeaway to lock in: "
+                    }
+                    appendLine("$speaker $transition${s.text}")
+                    appendLine()
+                }
+            } else {
+                appendLine("**Alex:** Your selected sources lay out the foundational ideas cleanly. Let's focus on how each term connects.")
+                appendLine()
+            }
+            if (terms.isNotEmpty()) {
+                appendLine("**Maya:** Before wrapping up, do a quick mental check on these key terms: ${terms.take(6).joinToString(", ")}.")
+                appendLine()
+            }
+            appendLine("**Alex:** That's your rapid Audio Overview for **$notebookTitle**. Tap Play above to listen hands-free, or switch to Chat to ask follow-up questions!")
+        }.trim()
+        AiReplyResult(text = script, modelUsed = LABEL_NOTEBOOK, citedSourceTitles = sourceNames)
+    }
+
+    fun buildNotebookOverviewFallback(
+        notebookTitle: String,
+        sources: List<NotebookSource>
+    ): Pair<String, List<String>> {
+        if (sources.isEmpty()) {
+            return "Add notes, URLs, files, or YouTube links in **Sources** to unlock source-grounded chat, Audio Overviews, and Video Overviews." to listOf(
+                "What are the key concepts here?",
+                "Create a quick exam study guide",
+                "Quiz me on the main ideas"
+            )
+        }
+        val sentences = extractAllSourceSentences(sources)
+        val terms = extractKeyTerms(sources)
+        val summary = buildString {
+            append("This notebook combines **${sources.size} source(s)** covering ")
+            append(sources.take(3).joinToString(", ") { it.title })
+            append(". ")
+            if (sentences.isNotEmpty()) {
+                append(sentences.first().text)
+                if (sentences.size > 1) append(" ${sentences[1].text}")
+            }
+        }.trim()
+        val questions = buildList {
+            if (terms.isNotEmpty()) {
+                add("Explain ${terms.first()} and why it matters")
+            } else {
+                add("What are the core takeaways from ${sources.first().title}?")
+            }
+            if (terms.size >= 2) {
+                add("How do ${terms[0]} and ${terms[1]} connect?")
+            } else {
+                add("List the most important definitions for revision")
+            }
+            add("What exam questions could be asked from these sources?")
+        }
+        return summary to questions
+    }
+
+    suspend fun buildFlashcardsFallback(
+        topic: String,
+        subject: String,
+        sourceNotes: String,
+        count: Int
+    ): List<GeneratedFlashcardDraft> = withContext(Dispatchers.IO) {
+        val safeCount = count.coerceIn(3, 10)
+        if (sourceNotes.isNotBlank()) {
+            val src = NotebookSource(id = "fc", title = topic, sourceType = "TEXT", content = sourceNotes)
+            val sentences = extractAllSourceSentences(listOf(src))
+            val defs = extractDefinitionSentences(sentences)
+            val cards = mutableListOf<GeneratedFlashcardDraft>()
+            defs.take(safeCount).forEach { (term, def) ->
+                cards.add(GeneratedFlashcardDraft("What is $term?", def, "EASY"))
+            }
+            if (cards.size < safeCount) {
+                val terms = extractKeyTerms(listOf(src))
+                for (t in terms) {
+                    if (cards.size >= safeCount) break
+                    if (cards.any { it.question.contains(t, ignoreCase = true) }) continue
+                    val hit = sentences.firstOrNull { it.text.contains(t, ignoreCase = true) } ?: continue
+                    cards.add(
+                        GeneratedFlashcardDraft(
+                            question = "Explain the role of '${t.replaceFirstChar { c -> c.uppercase() }}' in $topic",
+                            answer = hit.text,
+                            difficulty = "MEDIUM"
+                        )
+                    )
+                }
+            }
+            if (cards.isNotEmpty()) return@withContext cards.take(safeCount)
+        }
+        val wiki = fetchBestWikiArticle(cleanTopic(topic).ifBlank { topic }, topic)
+        if (wiki != null) {
+            val points = extractKeyTakeaways(wiki.intro + "\n" + wiki.sections.joinToString("\n") { it.content }, safeCount)
+            val cards = mutableListOf<GeneratedFlashcardDraft>()
+            cards.add(GeneratedFlashcardDraft("Define ${wiki.title}", trimToCleanLength(wiki.intro, 240), "EASY"))
+            points.forEachIndexed { idx, pt ->
+                if (cards.size < safeCount) {
+                    val secTitle = wiki.sections.getOrNull(idx)?.heading ?: "Key Concept ${idx + 1}"
+                    cards.add(GeneratedFlashcardDraft("${wiki.title}: What should you know about $secTitle?", pt, "MEDIUM"))
+                }
+            }
+            if (cards.isNotEmpty()) return@withContext cards.take(safeCount)
+        }
+        listOf(
+            GeneratedFlashcardDraft("Core Principle of $topic", "Review the primary definition, mechanism, and real-world example of $topic in $subject.", "EASY"),
+            GeneratedFlashcardDraft("Key Formula or Rule in $topic", "Identify the main relationship connecting variables or concepts in $topic.", "MEDIUM"),
+            GeneratedFlashcardDraft("Common Exam Trap in $topic", "Verify units, boundary conditions, and terminology distinctions when answering $topic questions.", "HARD")
+        )
+    }
+
+    suspend fun buildQuizFallback(
+        topic: String,
+        subject: String,
+        sourceNotes: String,
+        count: Int
+    ): List<GeneratedQuizQuestion> = withContext(Dispatchers.IO) {
+        val safeCount = count.coerceIn(3, 8)
+        val cards = buildFlashcardsFallback(topic, subject, sourceNotes, safeCount + 2)
+        val poolTerms = if (sourceNotes.isNotBlank()) {
+            extractKeyTerms(listOf(NotebookSource(id = "q", title = topic, sourceType = "TEXT", content = sourceNotes)))
+        } else {
+            listOf("Core definition", "Secondary hypothesis", "Unrelated baseline", "Inverse approximation", "Boundary condition")
+        }
+        val questions = cards.take(safeCount).mapIndexed { idx, card ->
+            val correctAns = trimToCleanLength(card.answer, 110)
+            val distractors = listOf(
+                "A concept primarily tied to ${poolTerms.getOrElse((idx + 1) % poolTerms.size.coerceAtLeast(1)) { "an unrelated rule" }} rather than $topic.",
+                "An opposite boundary condition that only applies when key variables drop to zero.",
+                "A purely historical label with no analytical use in $subject."
+            )
+            val correctIdx = idx % 4
+            val opts = MutableList(4) { "" }
+            opts[correctIdx] = correctAns
+            var d = 0
+            for (i in 0..3) {
+                if (i != correctIdx) {
+                    opts[i] = distractors[d % distractors.size]
+                    d++
+                }
+            }
+            GeneratedQuizQuestion(
+                question = card.question,
+                options = opts,
+                correctIndex = correctIdx,
+                explanation = card.answer
+            )
+        }
+        questions
+    }
+
+    /**
+     * Fetches a real webpage or YouTube link via OkHttp and extracts clean readable study text.
+     */
+    suspend fun fetchUrlAsSource(rawUrl: String): Result<Pair<String, String>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val normalizedUrl = rawUrl.trim().let { u ->
+                if (u.startsWith("http://") || u.startsWith("https://")) u else "https://$u"
+            }
+            val lower = normalizedUrl.lowercase()
+            if ("youtube.com" in lower || "youtu.be" in lower) {
+                val oembedUrl = "https://www.youtube.com/oembed".toHttpUrl().newBuilder()
+                    .addQueryParameter("url", normalizedUrl)
+                    .addQueryParameter("format", "json")
+                    .build()
+                val oembedBody = httpGet(oembedUrl.toString())
+                if (oembedBody != null) {
+                    val json = JSONObject(oembedBody)
+                    val ytTitle = json.optString("title", "YouTube Lecture").trim()
+                    val author = json.optString("author_name", "").trim()
+                    val body = buildString {
+                        appendLine("YouTube Video: $ytTitle")
+                        if (author.isNotBlank()) appendLine("Channel: $author")
+                        appendLine("URL: $normalizedUrl")
+                        appendLine()
+                        appendLine("Tip: Paste lecture transcript or key timestamps below to ground Q&A and Audio Overview even more deeply.")
+                    }.trim()
+                    return@runCatching ytTitle to body
+                }
+            }
+
+            val req = Request.Builder()
+                .url(normalizedUrl)
+                .header("User-Agent", USER_AGENT)
+                .header("Accept", "text/html,application/xhtml+xml,text/plain")
+                .get()
+                .build()
+            val html = client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) error("Website returned HTTP ${resp.code}")
+                resp.body?.string().orEmpty()
+            }
+            if (html.isBlank()) error("No readable text found at that URL.")
+
+            val titleMatch = Regex("(?is)<title[^>]*>(.*?)</title>").find(html)
+            val title = decodeHtmlEntities(titleMatch?.groupValues?.getOrNull(1).orEmpty())
+                .replace(Regex("\\s+"), " ")
+                .trim()
+                .ifBlank { normalizedUrl.toHttpUrl().host }
+
+            val cleaned = html
+                .replace(Regex("(?is)<script[^>]*>.*?</script>"), " ")
+                .replace(Regex("(?is)<style[^>]*>.*?</style>"), " ")
+                .replace(Regex("(?is)<noscript[^>]*>.*?</noscript>"), " ")
+                .replace(Regex("(?is)<(nav|footer|header|aside)[^>]*>.*?</\\1>"), " ")
+                .replace(Regex("(?is)</?(p|div|li|h[1-6]|br|tr|article|section)[^>]*>"), "\n")
+                .replace(Regex("(?is)<[^>]+>"), " ")
+                .let(::decodeHtmlEntities)
+                .lines()
+                .map { it.replace(Regex("[ \t]+"), " ").trim() }
+                .filter { it.length >= 25 }
+                .distinct()
+                .joinToString("\n\n")
+                .take(14_000)
+
+            if (cleaned.isBlank()) error("Could not extract article text from this page.")
+            title to cleaned
+        }
+    }
+
+    private fun decodeHtmlEntities(input: String): String = input
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+        .replace("&nbsp;", " ")
 
     // --- Wikipedia Action API ---
 

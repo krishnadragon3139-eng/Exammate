@@ -126,14 +126,23 @@ class ExamMateAiEngine {
         createModel(MODEL_FLASH_LITE, ThinkingLevel.MINIMAL, maxOutput = 4096, schema = flashcardSchema)
     }
 
-    private fun isTransientAiFailure(e: Throwable): Boolean {
+    private fun isFailoverEligible(e: Throwable, allowReferenceFallback: Boolean): Boolean {
         var cur: Throwable? = e
         var depth = 0
-        while (cur != null && depth < 5) {
+        while (cur != null && depth < 6) {
             if (cur is RequestTimeoutException || cur is QuotaExceededException) return true
             val msg = cur.message.orEmpty().lowercase()
-            if ("app check" in msg || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(msg)) {
-                return false
+            if (allowReferenceFallback && (
+                    "app check" in msg ||
+                    "attestation" in msg ||
+                    "token is invalid" in msg ||
+                    NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(msg) ||
+                    "unknownhost" in msg ||
+                    "unable to resolve host" in msg ||
+                    "failed to connect" in msg
+                )
+            ) {
+                return true
             }
             if (cur is ServerException) {
                 if (TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(msg) ||
@@ -175,7 +184,17 @@ class ExamMateAiEngine {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (!isTransientAiFailure(e)) throw e
+                val msg = e.message.orEmpty().lowercase()
+                if (onQuotaOrOutage != null && ("app check" in msg || "token is invalid" in msg || "403" in msg)) {
+                    Log.w(TAG, "Primary model $primaryName blocked by App Check; switching to Reference Explainer", e)
+                    return onQuotaOrOutage()
+                }
+                if (!isFailoverEligible(e, allowReferenceFallback = false)) {
+                    if (onQuotaOrOutage != null && isFailoverEligible(e, allowReferenceFallback = true)) {
+                        return onQuotaOrOutage()
+                    }
+                    throw e
+                }
                 Log.w(TAG, "Primary model $primaryName hit transient/quota error; failing over to $fallbackName", e)
             }
         }
@@ -190,8 +209,8 @@ class ExamMateAiEngine {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (onQuotaOrOutage != null && isTransientAiFailure(e)) {
-                Log.w(TAG, "Fallback model $fallbackName hit quota/transient error; switching to WebReferenceExplainer", e)
+            if (onQuotaOrOutage != null && isFailoverEligible(e, allowReferenceFallback = true)) {
+                Log.w(TAG, "Fallback model $fallbackName failed; switching to WebReferenceExplainer", e)
                 onQuotaOrOutage()
             } else throw e
         }
@@ -416,7 +435,16 @@ class ExamMateAiEngine {
             appendLine("Generate $count active-recall flashcards for Subject: $subject, Topic: $topic.")
             if (sourceNotes.isNotBlank()) appendLine("Ground the cards in these notes:\n${sourceNotes.take(6000)}")
         }
-        return runWithFallback(primaryFlashcardModel, fallbackFlashcardModel, MODEL_HYDROGEN, MODEL_FLASH_LITE, preferredModel) { model, _ ->
+        return runWithFallback(
+            primary = primaryFlashcardModel,
+            fallback = fallbackFlashcardModel,
+            primaryName = MODEL_HYDROGEN,
+            fallbackName = MODEL_FLASH_LITE,
+            preferredModel = preferredModel,
+            onQuotaOrOutage = {
+                referenceExplainer.buildFlashcardsFallback(topic, subject, sourceNotes, count)
+            }
+        ) { model, _ ->
             val buffer = StringBuilder()
             model.generateContentStream(prompt).collect { chunk ->
                 buffer.append(chunk.text.orEmpty())
@@ -446,7 +474,16 @@ class ExamMateAiEngine {
             appendLine("Each question must have exactly 4 plausible options, correctIndex 0..3, and a concise explanation.")
             if (sourceNotes.isNotBlank()) appendLine("Prioritize these notebook notes:\n${sourceNotes.take(7000)}")
         }
-        return runWithFallback(primaryQuizModel, fallbackQuizModel, MODEL_HYDROGEN, MODEL_FLASH_LITE, preferredModel) { model, _ ->
+        return runWithFallback(
+            primary = primaryQuizModel,
+            fallback = fallbackQuizModel,
+            primaryName = MODEL_HYDROGEN,
+            fallbackName = MODEL_FLASH_LITE,
+            preferredModel = preferredModel,
+            onQuotaOrOutage = {
+                referenceExplainer.buildQuizFallback(topic, subject, sourceNotes, count)
+            }
+        ) { model, _ ->
             val buffer = StringBuilder()
             model.generateContentStream(prompt).collect { chunk ->
                 buffer.append(chunk.text.orEmpty())
@@ -466,6 +503,89 @@ class ExamMateAiEngine {
             }
         }
     }
+
+    suspend fun generateAudioOverviewScript(
+        notebookTitle: String,
+        sources: List<NotebookSource>,
+        preferredModel: String = "AUTO",
+        onChunk: (String) -> Unit = {}
+    ): AiReplyResult {
+        val sourceBlock = sources.take(8).joinToString("\n\n") { "[${it.title}]\n${it.content.take(3800)}" }
+        val prompt = buildString {
+            appendLine("Create a lively, NotebookLM-style two-host Audio Overview podcast script ('**Alex:**' and '**Maya:**') summarizing notebook \"$notebookTitle\".")
+            appendLine("Make it engaging, conversational, exam-focused, 6–10 short turns total, ending with a quick takeaway recap.")
+            appendLine("\nSOURCES:\n$sourceBlock")
+        }
+        return runWithFallback(
+            primary = primaryChatModel,
+            fallback = fallbackChatModel,
+            primaryName = MODEL_HYDROGEN,
+            fallbackName = MODEL_FLASH_LITE,
+            preferredModel = preferredModel,
+            onQuotaOrOutage = {
+                val res = referenceExplainer.buildAudioOverviewScript(notebookTitle, sources)
+                onChunk(res.text)
+                res
+            }
+        ) { model, modelName ->
+            val buffer = StringBuilder()
+            model.generateContentStream(prompt).collect { chunk ->
+                val delta = chunk.text
+                if (!delta.isNullOrEmpty()) {
+                    buffer.append(delta)
+                    onChunk(buffer.toString())
+                }
+            }
+            val text = buffer.toString().trim()
+            if (text.isBlank()) throw IllegalStateException("Empty Audio Overview script.")
+            AiReplyResult(text = text, modelUsed = modelName, citedSourceTitles = sources.map { it.title }.distinct())
+        }
+    }
+
+    suspend fun generateNotebookOverview(
+        notebookTitle: String,
+        sources: List<NotebookSource>,
+        preferredModel: String = "AUTO"
+    ): Pair<String, List<String>> {
+        if (sources.isEmpty()) return referenceExplainer.buildNotebookOverviewFallback(notebookTitle, sources)
+        val sourceBlock = sources.take(6).joinToString("\n\n") { "[${it.title}]\n${it.content.take(2200)}" }
+        val overviewSchema = Schema.obj(
+            properties = mapOf(
+                "summary" to Schema.string(description = "2-3 sentence crisp Notebook overview"),
+                "suggestedQuestions" to Schema.array(items = Schema.string(), description = "Exactly 3 concise student questions")
+            )
+        )
+        val primary = createModel(MODEL_HYDROGEN, ThinkingLevel.LOW, maxOutput = 1024, schema = overviewSchema)
+        val fallback = createModel(MODEL_FLASH_LITE, ThinkingLevel.MINIMAL, maxOutput = 1024, schema = overviewSchema)
+        val prompt = "Summarize this notebook \"$notebookTitle\" in 2-3 sentences and suggest 3 concise questions grounded in these sources:\n\n$sourceBlock"
+        return runWithFallback(
+            primary = primary,
+            fallback = fallback,
+            primaryName = MODEL_HYDROGEN,
+            fallbackName = MODEL_FLASH_LITE,
+            preferredModel = preferredModel,
+            onQuotaOrOutage = { referenceExplainer.buildNotebookOverviewFallback(notebookTitle, sources) }
+        ) { model, _ ->
+            val buffer = StringBuilder()
+            model.generateContentStream(prompt).collect { buffer.append(it.text.orEmpty()) }
+            val json = JSONObject(buffer.toString())
+            val summary = json.optString("summary", "").trim()
+            val qArr = json.optJSONArray("suggestedQuestions")
+            val qs = buildList {
+                if (qArr != null) {
+                    for (i in 0 until qArr.length().coerceAtMost(3)) {
+                        val q = qArr.optString(i).trim()
+                        if (q.isNotBlank()) add(q)
+                    }
+                }
+            }
+            if (summary.isBlank()) throw IllegalStateException("Empty overview")
+            summary to qs.ifEmpty { referenceExplainer.buildNotebookOverviewFallback(notebookTitle, sources).second }
+        }
+    }
+
+    suspend fun fetchUrlAsSource(rawUrl: String): Result<Pair<String, String>> =
+        referenceExplainer.fetchUrlAsSource(rawUrl)
 
     suspend fun summarizeTranscript(
         title: String,

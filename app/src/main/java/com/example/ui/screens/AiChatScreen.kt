@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -156,11 +157,11 @@ fun AiChatScreen(
 
     Box(modifier = modifier.fillMaxSize().testTag("ai_chat_screen")) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Minimal Chat Header
+            // Minimal Chat Toolbar (no duplicate page title)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 6.dp),
+                    .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -169,11 +170,6 @@ fun AiChatScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text(
-                        text = "Tutor",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
                     ModelUsedPill(modelName = "$defaultModelLabel · $activeSourceCount src")
                 }
                 Row {
@@ -383,6 +379,7 @@ fun AiChatScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .imePadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -522,7 +519,7 @@ fun AiChatScreen(
                 Text("History", style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    "Synced privately to your account",
+                    "Saved privately on your device",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
