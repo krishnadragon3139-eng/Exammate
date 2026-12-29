@@ -38,8 +38,29 @@ class ExamMateAiEngine {
         private const val TAG = "ExamMateAiEngine"
         const val MODEL_HYDROGEN = "gemini-4-hydrogen"
         const val MODEL_FLASH_LITE = "gemini-3.5-flash-lite"
+        const val LABEL_GEMINI_HIGH = "Gemini · High Thinking"
+        const val LABEL_GEMINI_FAST = "Gemini Flash-Lite"
         private const val PRIMARY_TIMEOUT_MS = 25_000L
         private const val FALLBACK_TIMEOUT_MS = 35_000L
+
+        private val QUICK_GREETING_REGEX = Regex(
+            "^(?:hi+|hello+|hey+|hlo+|yo+|hola|namaste|sup|good\\s+(?:morning|afternoon|evening|night)|how\\s+are\\s+you(?:\\s+doing)?|what'?s\\s+up|thanks?|thank\\s+you|ok(?:ay)?|cool|nice|bye|test)\\s*[!?.]*$",
+            RegexOption.IGNORE_CASE
+        )
+
+        private val DEEP_REASONING_REGEX = Regex(
+            "\\b(?:prove|derive|step[- ]by[- ]step|algorithm|debug|optimize|compare|analyze|architecture|solve|equation|integral|derivative|matrix|complexity|write a program|full code|essay|strategy|roadmap|think deeply|in detail)\\b",
+            RegexOption.IGNORE_CASE
+        )
+
+        private const val UNIFIED_TUTOR_INSTRUCTION = """You are Exam Mate, a single intelligent Gemini AI Tutor and NotebookLM study companion.
+Read every user message carefully before replying:
+- Understand the exact intent: if the user greets you ("hi", "hello", "hey"), respond warmly and briefly and ask what they want to learn.
+- In programming or technical contexts (Python, Java, HTML, CSS, JavaScript, C++, SQL, Go, Rust, etc.), always assume the programming language / web technology unless the user clearly asks about something else.
+- If the user asks you to WRITE or GIVE code (e.g., HTML page, Python program, function, query), provide complete, clean, working code inside fenced markdown code blocks first, followed by a brief clear explanation.
+- If the user asks you to EXPLAIN a concept, teach step-by-step with plain language, structured headings, key takeaways, and a concrete example.
+- Solve math derivations step-by-step and double-check every arithmetic line.
+- Format all responses cleanly using Markdown headings, bullet points, bold key terms, and fenced code blocks."""
 
         private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
         private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
@@ -226,22 +247,43 @@ class ExamMateAiEngine {
         imageBitmap: Bitmap? = null,
         onChunk: (String) -> Unit
     ): AiReplyResult {
-        val modeInfo = CurriculumCatalog.modeById(modeId)
         val systemText = buildString {
-            appendLine(modeInfo.systemInstruction)
-            appendLine("Format responses cleanly with headings, bullets, code fences, and bold key terms.")
+            appendLine(UNIFIED_TUTOR_INSTRUCTION)
             if (memoryContext.isNotBlank()) {
                 appendLine("\nStudent Context / Preferences:\n$memoryContext")
             }
-            if (sourcesContext.isNotEmpty() && modeId == "NOTEBOOK_RESEARCH") {
-                appendLine("\nReference Notebook Sources:")
+            if (sourcesContext.isNotEmpty()) {
+                appendLine("\nActive Notebook Sources (cite in brackets when relevant):")
                 sourcesContext.take(6).forEach { src ->
                     appendLine("--- [${src.title}] ---\n${src.content.take(3500)}")
                 }
             }
         }
 
-        val primary = createModel(MODEL_HYDROGEN, ThinkingLevel.LOW, systemInstructionText = systemText)
+        val trimmedPrompt = prompt.trim()
+        val isGreeting = imageBitmap == null && QUICK_GREETING_REGEX.matches(trimmedPrompt)
+        if (isGreeting) {
+            val instant = when {
+                "thank" in trimmedPrompt.lowercase() ->
+                    "You're welcome! Ask me anything whenever you're ready."
+                "how are you" in trimmedPrompt.lowercase() ->
+                    "I'm doing great and ready to help you study! What topic or question should we tackle?"
+                "bye" in trimmedPrompt.lowercase() ->
+                    "See you soon! Come back whenever you want to revise."
+                else ->
+                    "Hi! I'm **Exam Mate**, your AI tutor. What would you like to learn, code, or solve today?"
+            }
+            onChunk(instant)
+            return AiReplyResult(text = instant, modelUsed = "Exam Mate · Instant")
+        }
+
+        val needsDeepThinking = imageBitmap != null ||
+            trimmedPrompt.length > 140 ||
+            DEEP_REASONING_REGEX.containsMatchIn(trimmedPrompt)
+        val primaryLevel = if (needsDeepThinking) ThinkingLevel.HIGH else ThinkingLevel.LOW
+        val primaryLabel = if (needsDeepThinking) LABEL_GEMINI_HIGH else "Gemini 4 Hydrogen"
+
+        val primary = createModel(MODEL_HYDROGEN, primaryLevel, systemInstructionText = systemText)
         val fallback = createModel(MODEL_FLASH_LITE, ThinkingLevel.MINIMAL, systemInstructionText = systemText)
 
         val history: List<Content> = historyMessages.takeLast(12).map { msg ->
@@ -254,27 +296,25 @@ class ExamMateAiEngine {
             text(prompt)
         }
 
-        val usedCitations = if (modeId == "NOTEBOOK_RESEARCH") {
-            sourcesContext.take(6).map { it.title }.distinct()
-        } else emptyList()
+        val usedCitations = sourcesContext.take(6).map { it.title }.distinct()
 
         val genericImagePrompt = prompt == "Explain and solve everything shown in this image step by step."
         return runWithFallback(
             primary = primary,
             fallback = fallback,
-            primaryName = MODEL_HYDROGEN,
-            fallbackName = MODEL_FLASH_LITE,
+            primaryName = primaryLabel,
+            fallbackName = LABEL_GEMINI_FAST,
             preferredModel = preferredModel,
             onQuotaOrOutage = {
                 val res = if (imageBitmap != null && genericImagePrompt) {
                     AiReplyResult(
-                        text = "Visual image analysis is momentarily busy. Type the question, topic, or equation text from the image and I will explain it in full right away.",
-                        modelUsed = WebReferenceExplainer.LABEL_WIKIPEDIA
+                        text = "Image analysis requires live Gemini (install the signed release **ExamMate.apk** for full vision support). You can also type the question from the image below.",
+                        modelUsed = WebReferenceExplainer.LABEL_FALLBACK
                     )
                 } else {
                     referenceExplainer.explainQuery(
                         rawQuery = prompt,
-                        sourcesContext = if (modeId == "NOTEBOOK_RESEARCH") sourcesContext else emptyList()
+                        sourcesContext = sourcesContext
                     )
                 }
                 onChunk(res.text)
@@ -307,19 +347,25 @@ class ExamMateAiEngine {
             "SOURCE TITLE: ${src.title}\nTYPE: ${src.sourceType}\nCONTENT:\n${src.content.take(4500)}"
         }
         val sys = if (strictSourceOnly) {
-            "You are ExamMate NotebookLM analyst. Answer STRICTLY from the provided sources only. Cite supporting titles in brackets like [Source Title]. If the answer is not in the sources, say clearly that it is not found in the selected sources."
+            "You are Exam Mate NotebookLM analyst. Answer STRICTLY from the provided sources only. Read the question carefully. Cite supporting titles in brackets like [Source Title]. If the answer is not in the sources, say clearly that it is not found in the selected sources."
         } else {
-            "You are ExamMate NotebookLM analyst. Prioritize the provided sources and cite them in brackets like [Source Title]. You may add concise helpful context clearly marked as general explanation."
+            "You are Exam Mate NotebookLM analyst. Prioritize the provided sources and cite them in brackets like [Source Title]. Think carefully about the question, write complete code if asked for code, and clearly separate any general explanation."
         }
-        val primary = createModel(MODEL_HYDROGEN, ThinkingLevel.LOW, systemInstructionText = sys)
+        val trimmedQ = question.trim()
+        val deepNb = trimmedQ.length > 140 || DEEP_REASONING_REGEX.containsMatchIn(trimmedQ)
+        val primary = createModel(
+            MODEL_HYDROGEN,
+            if (deepNb) ThinkingLevel.HIGH else ThinkingLevel.LOW,
+            systemInstructionText = sys
+        )
         val fallback = createModel(MODEL_FLASH_LITE, ThinkingLevel.MINIMAL, systemInstructionText = sys)
         val fullPrompt = "SOURCES:\n$sourceBlock\n\nQUESTION: $question"
 
         return runWithFallback(
             primary = primary,
             fallback = fallback,
-            primaryName = MODEL_HYDROGEN,
-            fallbackName = MODEL_FLASH_LITE,
+            primaryName = if (deepNb) LABEL_GEMINI_HIGH else "Gemini 4 Hydrogen",
+            fallbackName = LABEL_GEMINI_FAST,
             preferredModel = preferredModel,
             onQuotaOrOutage = {
                 val res = referenceExplainer.buildSourceExplainer(question, sources, strictSourceOnly)
@@ -501,44 +547,6 @@ class ExamMateAiEngine {
                     explanation = o.optString("explanation", "")
                 )
             }
-        }
-    }
-
-    suspend fun generateAudioOverviewScript(
-        notebookTitle: String,
-        sources: List<NotebookSource>,
-        preferredModel: String = "AUTO",
-        onChunk: (String) -> Unit = {}
-    ): AiReplyResult {
-        val sourceBlock = sources.take(8).joinToString("\n\n") { "[${it.title}]\n${it.content.take(3800)}" }
-        val prompt = buildString {
-            appendLine("Create a lively, NotebookLM-style two-host Audio Overview podcast script ('**Alex:**' and '**Maya:**') summarizing notebook \"$notebookTitle\".")
-            appendLine("Make it engaging, conversational, exam-focused, 6–10 short turns total, ending with a quick takeaway recap.")
-            appendLine("\nSOURCES:\n$sourceBlock")
-        }
-        return runWithFallback(
-            primary = primaryChatModel,
-            fallback = fallbackChatModel,
-            primaryName = MODEL_HYDROGEN,
-            fallbackName = MODEL_FLASH_LITE,
-            preferredModel = preferredModel,
-            onQuotaOrOutage = {
-                val res = referenceExplainer.buildAudioOverviewScript(notebookTitle, sources)
-                onChunk(res.text)
-                res
-            }
-        ) { model, modelName ->
-            val buffer = StringBuilder()
-            model.generateContentStream(prompt).collect { chunk ->
-                val delta = chunk.text
-                if (!delta.isNullOrEmpty()) {
-                    buffer.append(delta)
-                    onChunk(buffer.toString())
-                }
-            }
-            val text = buffer.toString().trim()
-            if (text.isBlank()) throw IllegalStateException("Empty Audio Overview script.")
-            AiReplyResult(text = text, modelUsed = modelName, citedSourceTitles = sources.map { it.title }.distinct())
         }
     }
 

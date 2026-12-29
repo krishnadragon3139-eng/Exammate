@@ -23,8 +23,6 @@ import com.example.data.model.StudyTask
 import com.example.data.model.UserProfile
 import com.example.data.model.YoutubeStudyItem
 import com.example.data.repository.ExamMateRepository
-import com.example.media.MediaExportHelper
-import com.example.media.StudioMediaProcessor
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -40,7 +38,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.io.File
 import java.util.UUID
 
 data class QuizSessionState(
@@ -119,7 +116,7 @@ class ExamMateViewModel(
         .flatMapLatest { id -> if (id.isNullOrBlank()) flowOf(emptyList()) else repo.observeMessages(uid, id) }
         .safeListState()
 
-    private val _activeChatMode = MutableStateFlow("GENERAL_AI")
+    private val _activeChatMode = MutableStateFlow("STUDY_TUTOR")
     val activeChatMode: StateFlow<String> = _activeChatMode.asStateFlow()
 
     private val _chatBusy = MutableStateFlow(false)
@@ -166,15 +163,6 @@ class ExamMateViewModel(
 
     private val _notebookSuggestedQuestions = MutableStateFlow<List<String>>(emptyList())
     val notebookSuggestedQuestions: StateFlow<List<String>> = _notebookSuggestedQuestions.asStateFlow()
-
-    private val _audioOverviewBusy = MutableStateFlow(false)
-    val audioOverviewBusy: StateFlow<Boolean> = _audioOverviewBusy.asStateFlow()
-
-    private val _audioOverviewFile = MutableStateFlow<File?>(null)
-    val audioOverviewFile: StateFlow<File?> = _audioOverviewFile.asStateFlow()
-
-    private val _pendingStudioVideoTopic = MutableStateFlow<String?>(null)
-    val pendingStudioVideoTopic: StateFlow<String?> = _pendingStudioVideoTopic.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -386,7 +374,6 @@ class ExamMateViewModel(
             _notebookChatTurns.value = emptyList()
             _notebookOverviewSummary.value = ""
             _notebookSuggestedQuestions.value = emptyList()
-            _audioOverviewFile.value = null
         }
         _activeNotebookId.value = notebookId
         _notebookAnswer.value = ""
@@ -562,73 +549,6 @@ class ExamMateViewModel(
                 _notebookAnswer.value = ""
             }
         }
-    }
-
-    fun generateAudioOverview(notebook: Notebook) {
-        val sources = selectedOrAllSources()
-        if (sources.isEmpty()) {
-            _snackbarMessage.value = "Select or add at least one source first"
-            return
-        }
-        if (_audioOverviewBusy.value) return
-        viewModelScope.launch {
-            _audioOverviewBusy.value = true
-            try {
-                val res = ai.generateAudioOverviewScript(
-                    notebookTitle = notebook.title,
-                    sources = sources,
-                    preferredModel = profile.value.defaultModel
-                )
-                repo.saveOutput(
-                    notebookId = notebook.id,
-                    title = "${notebook.title} — Audio Overview",
-                    outputType = "AUDIO_OVERVIEW",
-                    content = res.text,
-                    modelUsed = res.modelUsed
-                )
-                val ctx = appContext
-                if (ctx != null) {
-                    val spokenText = res.text
-                        .replace(Regex("[#*`_]"), "")
-                        .replace(Regex("(Alex|Maya):", RegexOption.IGNORE_CASE), "")
-                        .take(3600)
-                    val outWav = File(
-                        MediaExportHelper.exportsDir(ctx),
-                        "audio_overview_${notebook.id.take(8)}_${System.currentTimeMillis()}.wav"
-                    )
-                    val ok = StudioMediaProcessor.synthesizeNarrationWav(ctx, spokenText, outWav)
-                    if (ok) {
-                        _audioOverviewFile.value = outWav
-                        _snackbarMessage.value = "Audio Overview ready to play!"
-                    } else {
-                        _snackbarMessage.value = "Audio Overview script saved to Studio"
-                    }
-                } else {
-                    _snackbarMessage.value = "Audio Overview script saved to Studio"
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(tag, "Audio Overview failed", e)
-                _snackbarMessage.value = e.localizedMessage ?: "Audio Overview failed"
-            } finally {
-                _audioOverviewBusy.value = false
-            }
-        }
-    }
-
-    fun prepareVideoOverviewTopic(notebook: Notebook) {
-        val sources = selectedOrAllSources()
-        if (sources.isEmpty()) {
-            _snackbarMessage.value = "Select or add at least one source first"
-            return
-        }
-        val combined = sources.take(6).joinToString("\n\n") { "[${it.title}]\n${it.content.take(1200)}" }
-        _pendingStudioVideoTopic.value = "Notebook: ${notebook.title}\n$combined"
-    }
-
-    fun consumePendingStudioVideoTopic() {
-        _pendingStudioVideoTopic.value = null
     }
 
     fun deleteNotebookOutput(notebookId: String, outputId: String) {

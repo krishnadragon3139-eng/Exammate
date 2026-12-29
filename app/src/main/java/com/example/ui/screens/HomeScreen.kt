@@ -24,7 +24,6 @@ import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Event
-import androidx.compose.material.icons.outlined.MovieCreation
 import androidx.compose.material.icons.outlined.Quiz
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
@@ -78,7 +77,6 @@ fun HomeScreen(
     onCreateNotebook: (String, String, String, String) -> Unit,
     onOpenChat: () -> Unit,
     onOpenNotebooks: () -> Unit,
-    onOpenStudio: () -> Unit,
     onOpenStudy: () -> Unit,
     onOpenGoogleApps: () -> Unit,
     onToggleTask: (StudyTask) -> Unit,
@@ -112,31 +110,37 @@ fun HomeScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Upload notes, links, or lectures. Chat with citations, generate Audio & Video Overviews, and master every topic.",
+                    text = "Upload notes, links, or lectures. Chat with citations, build study guides, and master every topic.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Button(
                         onClick = { showCreateDialog = true },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(24.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
                         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
-                        modifier = Modifier.weight(1f).height(48.dp).testTag("home_create_notebook_button")
+                        modifier = Modifier.weight(1.15f).height(48.dp).testTag("home_create_notebook_button")
                     ) {
                         Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Create notebook")
+                        Text(
+                            text = "Create new",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     EditorialCard(
                         onClick = onOpenChat,
-                        cornerRadius = 10,
+                        cornerRadius = 24,
                         modifier = Modifier.weight(1f).height(48.dp).testTag("quick_tutor")
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center
                         ) {
@@ -150,7 +154,10 @@ fun HomeScreen(
                             Text(
                                 text = "Ask Tutor",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onBackground
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -175,7 +182,7 @@ fun HomeScreen(
                         EmptyStatePanel(
                             icon = Icons.Outlined.AutoStories,
                             title = "Start a notebook",
-                            message = "Group sources by subject, ask strictly grounded questions, and build Audio or Video Overviews."
+                            message = "Group sources by subject, ask strictly grounded questions, and generate study guides, flashcards, and quizzes."
                         )
                     }
                 } else {
@@ -240,20 +247,20 @@ fun HomeScreen(
             }
         }
 
-        // Studio & Study Quick Launchers
+        // Quick Study Launchers
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionHeader(title = "Studio & study")
+                SectionHeader(title = "Quick study")
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     EditorialActionTile(
-                        title = "Media Studio",
-                        subtitle = "Video & Audio AI",
-                        icon = Icons.Outlined.MovieCreation,
-                        testTag = "quick_studio",
-                        onClick = onOpenStudio,
+                        title = "Notebooks",
+                        subtitle = "${notebooks.size} saved",
+                        icon = Icons.Outlined.AutoStories,
+                        testTag = "quick_notebooks_tile",
+                        onClick = onOpenNotebooks,
                         modifier = Modifier.weight(1f)
                     )
                     EditorialActionTile(

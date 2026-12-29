@@ -20,7 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AudioFile
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
@@ -54,15 +53,14 @@ import com.example.ui.components.EditorialTag
 import com.example.ui.components.FormattedTutorText
 import com.example.ui.components.HairlineDivider
 import com.example.ui.components.LoadingBanner
-import com.example.ui.screens.studio.MediaStudioScreen
 import kotlinx.coroutines.launch
 
-private enum class UnconfiguredView { NOTICE, REFERENCE, STUDIO }
+private enum class UnconfiguredView { NOTICE, REFERENCE }
 
 /**
  * Shown only when the APK was built without `app/google-services.json`
  * (so FirebaseApp is not initialized). Prevents instant startup crashes
- * and keeps keyless Reference Explainer and on-device Studio tools usable.
+ * and keeps keyless Reference Explainer usable.
  */
 @Composable
 fun UnconfiguredFirebaseScreen(
@@ -93,31 +91,6 @@ fun UnconfiguredFirebaseScreen(
     }
 
     when (activeView) {
-        UnconfiguredView.STUDIO -> Column(modifier = Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text("ExamMate Studio", style = MaterialTheme.typography.titleMedium)
-                OutlinedButton(
-                    onClick = { activeView = UnconfiguredView.NOTICE },
-                    modifier = Modifier.height(48.dp),
-                    shape = RoundedCornerShape(8.dp)
-                ) { Text("Back") }
-            }
-            MediaStudioScreen(
-                notebooks = emptyList(),
-                activeNotebookId = null,
-                activeSources = emptyList(),
-                onSelectNotebook = {},
-                onSaveNoteToNotebook = { _, _, _ -> onNotify("Add google-services.json to sync notebooks to the cloud.") },
-                onNotify = onNotify
-            )
-        }
-
         UnconfiguredView.REFERENCE -> ReferenceExplainerQuickView(
             onBack = { activeView = UnconfiguredView.NOTICE }
         )
@@ -177,7 +150,7 @@ fun UnconfiguredFirebaseScreen(
                             )
                         }
                         Text(
-                            text = "This build was created without app/google-services.json, so live Gemini AI Logic is paused (local Notebooks, Studio, and Web Reference fallback still work).",
+                            text = "This build was created without app/google-services.json, so live Gemini AI Logic is paused (local Notebooks and Web Reference fallback still work).",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -235,15 +208,6 @@ fun UnconfiguredFirebaseScreen(
                         Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("Open Reference Explainer")
-                    }
-                    OutlinedButton(
-                        onClick = { activeView = UnconfiguredView.STUDIO },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Icon(Icons.Outlined.AudioFile, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Open Studio (Video → Audio)")
                     }
                 }
             }

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,7 +44,6 @@ import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.MovieCreation
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.Apps
@@ -52,7 +52,6 @@ import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Menu
-import androidx.compose.material.icons.outlined.MovieCreation
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Quiz
@@ -107,7 +106,6 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.HubSection
 import com.example.ui.screens.NotebooksScreen
 import com.example.ui.screens.StudyHubScreen
-import com.example.ui.screens.studio.MediaStudioScreen
 import com.example.ui.theme.ExamMateTheme
 import com.example.ui.viewmodel.ExamMateViewModel
 import kotlinx.coroutines.launch
@@ -121,7 +119,6 @@ private enum class MainTab(
     HOME(R.string.nav_home, Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
     CHAT(R.string.nav_chat, Icons.AutoMirrored.Filled.Chat, Icons.AutoMirrored.Outlined.Chat, "nav_chat"),
     NOTEBOOKS(R.string.nav_notebooks, Icons.Filled.AutoStories, Icons.Outlined.AutoStories, "nav_notebooks"),
-    STUDIO(R.string.nav_studio, Icons.Filled.MovieCreation, Icons.Outlined.MovieCreation, "nav_studio"),
     STUDY(R.string.nav_study, Icons.Filled.Quiz, Icons.Outlined.Quiz, "nav_study"),
     HUB(R.string.nav_hub, Icons.Filled.Apps, Icons.Outlined.Apps, "nav_hub")
 }
@@ -185,9 +182,6 @@ private fun ExamMateAppShell(
     val notebookChatTurns by vm.notebookChatTurns.collectAsStateWithLifecycle()
     val notebookOverviewSummary by vm.notebookOverviewSummary.collectAsStateWithLifecycle()
     val notebookSuggestedQuestions by vm.notebookSuggestedQuestions.collectAsStateWithLifecycle()
-    val audioOverviewBusy by vm.audioOverviewBusy.collectAsStateWithLifecycle()
-    val audioOverviewFile by vm.audioOverviewFile.collectAsStateWithLifecycle()
-    val pendingStudioVideoTopic by vm.pendingStudioVideoTopic.collectAsStateWithLifecycle()
 
     val flashcards by vm.flashcards.collectAsStateWithLifecycle()
     val quizzes by vm.quizzes.collectAsStateWithLifecycle()
@@ -278,7 +272,6 @@ private fun ExamMateAppShell(
                             vm.selectNotebook(null)
                             navigateToTab(MainTab.NOTEBOOKS)
                         },
-                        onOpenStudio = { navigateToTab(MainTab.STUDIO) },
                         onOpenStudy = {
                             studyInitialTab = 2
                             navigateToTab(MainTab.STUDY)
@@ -318,8 +311,6 @@ private fun ExamMateAppShell(
                         chatTurns = notebookChatTurns,
                         overviewSummary = notebookOverviewSummary,
                         suggestedQuestions = notebookSuggestedQuestions,
-                        audioOverviewBusy = audioOverviewBusy,
-                        audioOverviewFile = audioOverviewFile,
                         onSelectNotebook = vm::selectNotebook,
                         onCreateNotebook = vm::createNotebook,
                         onDeleteNotebook = vm::deleteNotebook,
@@ -331,30 +322,12 @@ private fun ExamMateAppShell(
                         onAskNotebook = vm::askNotebook,
                         onSaveCustomNote = vm::saveCustomNoteToNotebook,
                         onGenerateOutput = vm::generateNotebookOutput,
-                        onGenerateAudioOverview = vm::generateAudioOverview,
-                        onLaunchVideoOverview = { nb ->
-                            vm.prepareVideoOverviewTopic(nb)
-                            navigateToTab(MainTab.STUDIO)
-                        },
                         onDeleteOutput = vm::deleteNotebookOutput,
                         onBuildFlashcards = { vm.buildFlashcardsFromNotebook(it) },
                         onLaunchQuiz = { vm.launchQuizFromNotebook(it) },
                         onOpenStudyQuizTab = {
                             studyInitialTab = 2
                             navigateToTab(MainTab.STUDY)
-                        },
-                        onNotify = vm::showMessage
-                    )
-
-                    MainTab.STUDIO -> MediaStudioScreen(
-                        notebooks = notebooks,
-                        activeNotebookId = activeNotebookId,
-                        activeSources = activeSources,
-                        pendingVideoTopic = pendingStudioVideoTopic,
-                        onConsumePendingVideoTopic = vm::consumePendingStudioVideoTopic,
-                        onSelectNotebook = vm::selectNotebook,
-                        onSaveNoteToNotebook = { nbId, title, content ->
-                            vm.addSource(nbId, title, "TEXT", content, null)
                         },
                         onNotify = vm::showMessage
                     )
@@ -432,6 +405,7 @@ private fun ExamMateAppShell(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
+                        .consumeWindowInsets(innerPadding)
                 ) {
                     Box(
                         modifier = Modifier
@@ -534,7 +508,9 @@ private fun ExamMateAppShell(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background)
                             .padding(innerPadding)
+                            .consumeWindowInsets(innerPadding)
                     ) {
                         mainContentPane()
                     }

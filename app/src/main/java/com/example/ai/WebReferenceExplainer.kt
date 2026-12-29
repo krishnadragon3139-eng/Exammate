@@ -31,11 +31,65 @@ class WebReferenceExplainer {
         private const val DICT_API = "https://api.dictionaryapi.dev/api/v2/entries/en/"
 
         const val LABEL_MATH = "Math Solver"
-        const val LABEL_WIKIPEDIA = "Reference Explainer · Wikipedia"
-        const val LABEL_DDG = "Reference Explainer · DuckDuckGo"
-        const val LABEL_DICT = "Reference Explainer · Dictionary"
-        const val LABEL_WIKI_DICT = "Reference Explainer · Wikipedia + Dictionary"
-        const val LABEL_NOTEBOOK = "Notebook Reference Synthesis"
+        const val LABEL_FALLBACK = "Reference Fallback · Install Release APK for Gemini"
+        const val LABEL_WIKIPEDIA = "Reference Fallback · Wikipedia"
+        const val LABEL_DDG = "Reference Fallback · DuckDuckGo"
+        const val LABEL_DICT = "Reference Fallback · Dictionary"
+        const val LABEL_WIKI_DICT = "Reference Fallback · Wikipedia"
+        const val LABEL_NOTEBOOK = "Notebook Source Synthesis"
+
+        private val GREETING_REGEX = Regex(
+            "^(?:hi+|hello+|hey+|hlo+|yo+|hola|namaste|sup|good\\s+(?:morning|afternoon|evening|night)|how\\s+are\\s+you(?:\\s+doing)?|what'?s\\s+up|who\\s+are\\s+you|what\\s+can\\s+you\\s+do|help|thanks?|thank\\s+you|ok(?:ay)?|bye|test)\\s*[!?.]*$",
+            RegexOption.IGNORE_CASE
+        )
+
+        private val CODE_REQUEST_REGEX = Regex(
+            "\\b(?:code|program|script|snippet|example|boilerplate|template|syntax|write|create|build|make|give me|show me)\\b",
+            RegexOption.IGNORE_CASE
+        )
+
+        private val EDUCATIONAL_ALIASES = mapOf(
+            "python" to "Python (programming language)",
+            "java" to "Java (programming language)",
+            "c" to "C (programming language)",
+            "cpp" to "C++",
+            "c++" to "C++",
+            "c#" to "C Sharp (programming language)",
+            "csharp" to "C Sharp (programming language)",
+            "js" to "JavaScript",
+            "javascript" to "JavaScript",
+            "ts" to "TypeScript",
+            "typescript" to "TypeScript",
+            "html" to "HTML",
+            "css" to "CSS",
+            "sql" to "SQL",
+            "go" to "Go (programming language)",
+            "golang" to "Go (programming language)",
+            "rust" to "Rust (programming language)",
+            "swift" to "Swift (programming language)",
+            "kotlin" to "Kotlin (programming language)",
+            "react" to "React (software)",
+            "node" to "Node.js",
+            "nodejs" to "Node.js",
+            "dbms" to "Database",
+            "os" to "Operating system",
+            "oop" to "Object-oriented programming",
+            "ai" to "Artificial intelligence",
+            "ml" to "Machine learning"
+        )
+
+        private val ENTERTAINMENT_NOISE_TERMS = listOf(
+            "single by", "song by", "song written by", "rock band", "pop band",
+            "comedy troupe", "sketch comedy", "studio album", "music video",
+            "television series", "tv series", "soundtrack", "lyrics", "fictional character",
+            "american film", "british film", "horror film", "comedy film", "discography",
+            "band formed", "released as a single", "double a-side"
+        )
+
+        private val ENTERTAINMENT_QUERY_TERMS = setOf(
+            "song", "music", "band", "album", "singer", "movie", "film",
+            "tv", "show", "series", "comedy", "monty", "lyrics", "actor", "game"
+        )
 
         private val EXCLUDED_SECTIONS = setOf(
             "see also", "references", "external links", "further reading",
@@ -123,6 +177,14 @@ class WebReferenceExplainer {
             )
         }
 
+        // 0. Instant greeting & small-talk handler (never search Wikipedia for "hi"!)
+        if (GREETING_REGEX.matches(query)) {
+            return AiReplyResult(
+                text = buildGreetingReply(query),
+                modelUsed = LABEL_FALLBACK
+            )
+        }
+
         // 1. Check for math problems first for crisp step-by-step solutions
         MathStepSolver.trySolve(query)?.let { mathMd ->
             return AiReplyResult(text = mathMd, modelUsed = LABEL_MATH)
@@ -140,6 +202,11 @@ class WebReferenceExplainer {
             }
         }
 
+        // 2b. If user specifically asked for code, return working starter code directly
+        tryBuildCodeHelp(query)?.let { codeMd ->
+            return AiReplyResult(text = codeMd, modelUsed = LABEL_FALLBACK)
+        }
+
         return withContext(Dispatchers.IO) {
             try {
                 // 3. Explicit comparison query ("difference between X and Y" / "X vs Y")
@@ -147,8 +214,8 @@ class WebReferenceExplainer {
                 val cmpMatch = COMPARISON_REGEX.matchEntire(cleanedForCmp)
                     ?: VS_REGEX.matchEntire(cleanedForCmp)
                 if (cmpMatch != null) {
-                    val left = cleanTopic(cmpMatch.groupValues[1])
-                    val right = cleanTopic(cmpMatch.groupValues[2])
+                    val left = disambiguateAcademicTopic(cleanTopic(cmpMatch.groupValues[1]), query)
+                    val right = disambiguateAcademicTopic(cleanTopic(cmpMatch.groupValues[2]), query)
                     if (left.isNotBlank() && right.isNotBlank()) {
                         val artA = fetchBestWikiArticle(left, query)
                         val artB = fetchBestWikiArticle(right, query)
@@ -165,7 +232,7 @@ class WebReferenceExplainer {
                 val defineMatch = DEFINE_REGEX.matchEntire(query.trim())
                 val dictEntry = defineMatch?.let { fetchDictionary(it.groupValues[1]) }
 
-                val coreTopic = cleanTopic(query)
+                val coreTopic = disambiguateAcademicTopic(cleanTopic(query), query)
                 val questionKeywords = extractKeywords(query)
 
                 // 5. Primary keyless encyclopedia lookup (Wikipedia full-article explainer)
@@ -178,7 +245,8 @@ class WebReferenceExplainer {
                     } else null
 
                 if (wikiArticle != null) {
-                    val md = formatWikiExplainer(wikiArticle, questionKeywords, dictEntry)
+                    val md = formatWikiExplainer(wikiArticle, questionKeywords, dictEntry) +
+                        "\n\n---\n*Showing Reference Fallback because live Gemini was unreachable on this build. Install the signed release **ExamMate.apk** for full Gemini High-Thinking replies.*"
                     val label = if (dictEntry != null) LABEL_WIKI_DICT else LABEL_WIKIPEDIA
                     return@withContext AiReplyResult(text = md, modelUsed = label)
                 }
@@ -384,55 +452,12 @@ class WebReferenceExplainer {
         return buildNotebookArtifact(title, "STUDY_GUIDE", listOf(src))
     }
 
-    suspend fun buildAudioOverviewScript(
-        notebookTitle: String,
-        sources: List<NotebookSource>
-    ): AiReplyResult = withContext(Dispatchers.IO) {
-        val sentences = extractAllSourceSentences(sources)
-        val terms = extractKeyTerms(sources)
-        val sourceNames = sources.take(6).map { it.title }.distinct()
-        val leadFacts = sentences.take(6)
-        val script = buildString {
-            appendLine("# Audio Overview: $notebookTitle")
-            appendLine("*Two-host Deep Dive generated from ${sources.size} selected source(s)*")
-            appendLine()
-            appendLine("**Alex:** Welcome back to Exam Mate Deep Dive! Today we are breaking down **$notebookTitle**, pulling straight from ${sourceNames.joinToString(", ") { "**$it**" }}.")
-            appendLine()
-            appendLine("**Maya:** Exactly, Alex. If you're revising this for an exam or trying to grasp the core narrative quickly, the big picture starts with **${terms.take(3).joinToString("**, **").ifBlank { notebookTitle }}**.")
-            appendLine()
-            if (leadFacts.isNotEmpty()) {
-                leadFacts.forEachIndexed { idx, s ->
-                    val speaker = if (idx % 2 == 0) "**Alex:**" else "**Maya:**"
-                    val transition = when (idx) {
-                        0 -> "Let's anchor on the first key idea from ${s.sourceTitle}: "
-                        1 -> "And what makes that click is this point: "
-                        2 -> "Building right on top of that — "
-                        3 -> "Here's an exam-worthy detail people often overlook: "
-                        4 -> "Connecting the dots back to the source material: "
-                        else -> "One last takeaway to lock in: "
-                    }
-                    appendLine("$speaker $transition${s.text}")
-                    appendLine()
-                }
-            } else {
-                appendLine("**Alex:** Your selected sources lay out the foundational ideas cleanly. Let's focus on how each term connects.")
-                appendLine()
-            }
-            if (terms.isNotEmpty()) {
-                appendLine("**Maya:** Before wrapping up, do a quick mental check on these key terms: ${terms.take(6).joinToString(", ")}.")
-                appendLine()
-            }
-            appendLine("**Alex:** That's your rapid Audio Overview for **$notebookTitle**. Tap Play above to listen hands-free, or switch to Chat to ask follow-up questions!")
-        }.trim()
-        AiReplyResult(text = script, modelUsed = LABEL_NOTEBOOK, citedSourceTitles = sourceNames)
-    }
-
     fun buildNotebookOverviewFallback(
         notebookTitle: String,
         sources: List<NotebookSource>
     ): Pair<String, List<String>> {
         if (sources.isEmpty()) {
-            return "Add notes, URLs, files, or YouTube links in **Sources** to unlock source-grounded chat, Audio Overviews, and Video Overviews." to listOf(
+            return "Add notes, URLs, files, or YouTube links in **Sources** to unlock source-grounded chat and study guides." to listOf(
                 "What are the key concepts here?",
                 "Create a quick exam study guide",
                 "Quiz me on the main ideas"
@@ -581,7 +606,7 @@ class WebReferenceExplainer {
                         if (author.isNotBlank()) appendLine("Channel: $author")
                         appendLine("URL: $normalizedUrl")
                         appendLine()
-                        appendLine("Tip: Paste lecture transcript or key timestamps below to ground Q&A and Audio Overview even more deeply.")
+                        appendLine("Tip: Paste lecture transcript or key timestamps below to ground Q&A even more deeply.")
                     }.trim()
                     return@runCatching ytTitle to body
                 }
@@ -642,27 +667,34 @@ class WebReferenceExplainer {
         if (hits.isEmpty()) return null
 
         val queryWords = extractKeywords(originalQuery)
+        val userWantsEntertainment = queryWords.any { it in ENTERTAINMENT_QUERY_TERMS }
         val sortedHits = hits.sortedByDescending { hit ->
             val lowerTitle = hit.title.lowercase()
             val lowerSnippet = hit.snippet.lowercase()
             var score = 0
-            if (lowerTitle == searchTerm.lowercase()) score += 10
+            if (lowerTitle == searchTerm.lowercase()) score += 12
             if (lowerTitle.contains(searchTerm.lowercase())) score += 5
+            if ("programming language" in lowerTitle && !userWantsEntertainment) score += 12
             queryWords.forEach { w ->
                 if (lowerTitle.contains(w)) score += 3
                 if (lowerSnippet.contains(w)) score += 1
+            }
+            if (!userWantsEntertainment && ENTERTAINMENT_NOISE_TERMS.any { it in lowerSnippet || it in lowerTitle }) {
+                score -= 40
             }
             if ("may refer to" in lowerSnippet || "(disambiguation)" in lowerTitle) score -= 20
             score
         }
 
-        for (hit in sortedHits.take(3)) {
+        for (hit in sortedHits.take(4)) {
             val article = fetchWikiExtract(hit.title, hits.map { it.title }.filter { it != hit.title })
             if (article != null && article.intro.isNotBlank()) {
                 val introLower = article.intro.lowercase()
                 val looksDisambig = introLower.endsWith("may refer to:") ||
                     (article.intro.length < 180 && "refer to:" in introLower)
-                if (!looksDisambig) return article
+                val looksEntertainment = !userWantsEntertainment &&
+                    ENTERTAINMENT_NOISE_TERMS.any { it in introLower.take(280) || it in article.description.lowercase() }
+                if (!looksDisambig && !looksEntertainment) return article
             }
         }
         return null
@@ -1003,6 +1035,144 @@ class WebReferenceExplainer {
         t = t.replace(CONVERSATIONAL_SUFFIX, "").trim()
         t = t.replace(Regex("^(?:a|an|the)\\s+", RegexOption.IGNORE_CASE), "").trim()
         return t
+    }
+
+    private fun disambiguateAcademicTopic(topic: String, originalQuery: String): String {
+        val lower = topic.trim().lowercase()
+        val origLower = originalQuery.lowercase()
+        if (origLower.contains("comedy") || origLower.contains("monty") || origLower.contains("circus")) {
+            return topic
+        }
+        EDUCATIONAL_ALIASES[lower]?.let { return it }
+        val firstToken = lower.split(Regex("\\s+")).firstOrNull()
+        if (firstToken == "python" && "snake" !in origLower && "monty" !in origLower) {
+            return "Python (programming language)"
+        }
+        return topic
+    }
+
+    private fun buildGreetingReply(rawQuery: String): String {
+        val lower = rawQuery.lowercase()
+        return when {
+            "thank" in lower -> "You're welcome! Ask me another question whenever you're ready."
+            "who are you" in lower || "what can you do" in lower -> buildString {
+                appendLine("I'm **Exam Mate**, your AI Tutor and NotebookLM study companion.")
+                appendLine()
+                appendLine("I can help you:")
+                appendLine("- **Explain concepts** clearly (Python, HTML, Physics, Math, and more)")
+                appendLine("- **Write working code** and step-by-step derivations")
+                appendLine("- **Answer from your Notebook sources** with citations, study guides, flashcards, and quizzes")
+            }.trim()
+            else -> buildString {
+                appendLine("Hi! I'm **Exam Mate**, your study tutor.")
+                appendLine()
+                appendLine("What would you like to learn today? For example, ask:")
+                appendLine("- *\"Explain Python basics\"*")
+                appendLine("- *\"Give me HTML boilerplate code\"*")
+                appendLine("- *\"Solve x^2 - 5x + 6 = 0\"*")
+                appendLine()
+                appendLine("*Note: Live Gemini High-Thinking is currently unreachable on this build (install the signed release **ExamMate.apk** for full AI answers).*")
+            }.trim()
+        }
+    }
+
+    private fun tryBuildCodeHelp(rawQuery: String): String? {
+        val lower = rawQuery.lowercase()
+        if (!CODE_REQUEST_REGEX.containsMatchIn(lower)) return null
+        val isAskForHtml = "html" in lower
+        val isAskForPython = "python" in lower
+        val isAskForCss = "css" in lower
+        val isAskForJs = "javascript" in lower || Regex("\\bjs\\b").containsMatchIn(lower)
+        val note = "\n\n---\n*Starter code generated by Reference Fallback because live Gemini was unreachable on this build. Install the signed release **ExamMate.apk** for custom Gemini High-Thinking code generation.*"
+        return when {
+            isAskForHtml -> """
+                # HTML Starter Code
+
+                ```html
+                <!DOCTYPE html>
+                <html lang="en">
+                <head>
+                  <meta charset="UTF-8" />
+                  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+                  <title>My First Page</title>
+                  <style>
+                    body { font-family: system-ui, sans-serif; margin: 2rem; line-height: 1.6; }
+                    h1 { color: #2d5166; }
+                    button { padding: 8px 14px; border-radius: 6px; cursor: pointer; }
+                  </style>
+                </head>
+                <body>
+                  <h1>Hello, World!</h1>
+                  <p>This is a clean, responsive HTML5 page.</p>
+                  <button onclick="alert('Button clicked!')">Click me</button>
+                </body>
+                </html>
+                ```
+
+                ### Key parts
+                - `<!DOCTYPE html>`: Declares HTML5.
+                - `<head>`: Holds page metadata, title, and styles.
+                - `<body>`: Holds everything visible on the webpage.$note
+            """.trimIndent()
+            isAskForPython -> """
+                # Python Starter Code
+
+                ```python
+                # Variables, function, loop, and conditional in Python
+                def greet(name):
+                    return f"Hello, {name}! Welcome to Python."
+
+                scores = [82, 91, 76, 95]
+                average = sum(scores) / len(scores)
+
+                print(greet("Student"))
+                for i, score in enumerate(scores, start=1):
+                    status = "Pass" if score >= 80 else "Review"
+                    print(f"Test {i}: {score} ({status})")
+
+                print(f"Average score: {average:.1f}")
+                ```
+
+                ### Key concepts shown
+                - **Functions**: `def greet(name):` creates a reusable block.
+                - **Lists & loops**: `for i, score in enumerate(scores, start=1):` iterates cleanly.
+                - **f-strings**: `f"..."` embeds variables directly into text.$note
+            """.trimIndent()
+            isAskForCss -> """
+                # CSS Starter Layout
+
+                ```css
+                * { box-sizing: border-box; margin: 0; padding: 0; }
+                body {
+                  font-family: system-ui, sans-serif;
+                  background: #fafafa;
+                  color: #111113;
+                  padding: 24px;
+                }
+                .card {
+                  max-width: 480px;
+                  padding: 20px;
+                  background: #ffffff;
+                  border: 1px solid #e4e4e7;
+                  border-radius: 12px;
+                }
+                ```$note
+            """.trimIndent()
+            isAskForJs -> """
+                # JavaScript Starter Code
+
+                ```javascript
+                // Variables, arrow function, and array helpers
+                const greet = (name) => `Hello, ${'$'}{name}!`;
+                const scores = [82, 91, 76, 95];
+                const average = scores.reduce((a, b) => a + b, 0) / scores.length;
+
+                console.log(greet("Student"));
+                console.log(`Average: ${'$'}{average.toFixed(1)}`);
+                ```$note
+            """.trimIndent()
+            else -> null
+        }
     }
 
     private fun extractKeywords(text: String): List<String> = text.lowercase()

@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -155,91 +154,60 @@ fun AiChatScreen(
         if (targetIndex >= 0) listState.animateScrollToItem(targetIndex)
     }
 
-    Box(modifier = modifier.fillMaxSize().testTag("ai_chat_screen")) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Minimal Chat Toolbar (no duplicate page title)
+    Column(modifier = modifier.fillMaxSize().testTag("ai_chat_screen")) {
+        // Minimal Single-Tutor Header Strip
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    ModelUsedPill(modelName = "$defaultModelLabel · $activeSourceCount src")
-                }
-                Row {
-                    IconButton(
-                        onClick = { showHistorySheet = true },
-                        modifier = Modifier.testTag("chat_history_button")
-                    ) {
-                        Icon(
-                            Icons.Outlined.History,
-                            contentDescription = "History",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                ModelUsedPill(
+                    modelName = if (activeSourceCount > 0) {
+                        "Gemini · High Thinking · $activeSourceCount src"
+                    } else {
+                        "Gemini · High Thinking"
                     }
-                    IconButton(
-                        onClick = onNewChat,
-                        modifier = Modifier.testTag("new_chat_button")
-                    ) {
-                        Icon(
-                            Icons.Outlined.Add,
-                            contentDescription = "New chat",
-                            tint = MaterialTheme.colorScheme.onBackground
-                        )
-                    }
-                }
+                )
             }
-
-            // Mode Chips (flat hairline)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                CurriculumCatalog.aiModes.take(8).forEach { mode ->
-                    val selected = activeModeId == mode.id
-                    FilterChip(
-                        selected = selected,
-                        onClick = { onSelectMode(mode.id) },
-                        label = {
-                            Text(
-                                mode.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1
-                            )
-                        },
-                        shape = RoundedCornerShape(6.dp),
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = selected,
-                            borderColor = MaterialTheme.colorScheme.outlineVariant,
-                            selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
-                        )
+            Row {
+                IconButton(
+                    onClick = { showHistorySheet = true },
+                    modifier = Modifier.testTag("chat_history_button")
+                ) {
+                    Icon(
+                        Icons.Outlined.History,
+                        contentDescription = "History",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(
+                    onClick = onNewChat,
+                    modifier = Modifier.testTag("new_chat_button")
+                ) {
+                    Icon(
+                        Icons.Outlined.Add,
+                        contentDescription = "New chat",
+                        tint = MaterialTheme.colorScheme.onBackground
                     )
                 }
             }
+        }
 
-            HairlineDivider(modifier = Modifier.padding(top = 6.dp))
+        HairlineDivider()
 
-            if (isBusy && streamingText.isBlank()) {
-                LoadingBanner(
-                    label = "Thinking...",
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
-                )
-            }
+        if (isBusy && streamingText.isBlank()) {
+            LoadingBanner(
+                label = "Thinking deeply...",
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+            )
+        }
 
             if (!chatError.isNullOrBlank()) {
                 Surface(
@@ -265,37 +233,37 @@ fun AiChatScreen(
                 }
             }
 
-            // Messages or Empty Editorial Prompt View
-            if (messages.isEmpty() && streamingText.isBlank()) {
-                LazyColumn(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 36.dp, bottom = 112.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp)
-                ) {
-                    item {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = "Ask anything.",
-                                style = MaterialTheme.typography.displayMedium,
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                            Text(
-                                text = "Stream step-by-step explanations, attach photos of problems, or ground replies in your active notebook.",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+        // Messages or Empty Editorial Prompt View
+        if (messages.isEmpty() && streamingText.isBlank()) {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Ask anything.",
+                            style = MaterialTheme.typography.displayMedium,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = "One Gemini Tutor with High Thinking for code, step-by-step explanations, math, photos, and your notebook sources.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                    item {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = "SUGGESTIONS",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            val suggestions = listOf(
-                                "Explain Python basics",
-                                "How does HTML structure a page?",
+                }
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "TRY ASKING",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        val suggestions = listOf(
+                            "Explain Python basics",
+                            "Give me HTML starter code",
                                 "Map a CSE study roadmap",
                                 "Teach trigonometry identities",
                                 "Outline a JEE prep strategy",
@@ -330,61 +298,66 @@ fun AiChatScreen(
                     }
                 }
             } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 120.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp)
-                ) {
-                    items(messages, key = { it.id }) { msg ->
-                        val isUser = msg.role == "user"
-                        EditorialMessageBlock(
-                            isUser = isUser,
-                            text = msg.text,
-                            modelLabel = if (isUser) "" else msg.modelUsed,
-                            citations = msg.citedSourceTitles,
-                            onCopy = {
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(ClipData.newPlainText("ExamMate", msg.text))
-                                onNotify("Copied")
-                            },
-                            onShare = {
-                                GoogleAppsLauncher.shareTextToGoogleApp(
-                                    context,
-                                    "ExamMate Study Note",
-                                    msg.text
-                                )
-                            }
-                        )
-                    }
-                    if (streamingText.isNotBlank()) {
-                        item(key = "streaming_bubble") {
-                            EditorialMessageBlock(
-                                isUser = false,
-                                text = streamingText,
-                                modelLabel = "Streaming",
-                                citations = emptyList(),
-                                onCopy = {},
-                                onShare = {},
-                                showActions = false
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                items(messages, key = { it.id }) { msg ->
+                    val isUser = msg.role == "user"
+                    EditorialMessageBlock(
+                        isUser = isUser,
+                        text = msg.text,
+                        modelLabel = if (isUser) "" else msg.modelUsed,
+                        citations = msg.citedSourceTitles,
+                        onCopy = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("ExamMate", msg.text))
+                            onNotify("Copied")
+                        },
+                        onShare = {
+                            GoogleAppsLauncher.shareTextToGoogleApp(
+                                context,
+                                "ExamMate Study Note",
+                                msg.text
                             )
                         }
+                    )
+                }
+                if (streamingText.isNotBlank()) {
+                    item(key = "streaming_bubble") {
+                        EditorialMessageBlock(
+                            isUser = false,
+                            text = streamingText,
+                            modelLabel = "Streaming",
+                            citations = emptyList(),
+                            onCopy = {},
+                            onShare = {},
+                            showActions = false
+                        )
                     }
                 }
             }
         }
 
-        // Sparingly Used Glassmorphism: Floating Input Bar ONLY
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .imePadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        // Solid opaque docked input bar so messages NEVER bleed underneath
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            attachedBitmap?.let { bmp ->
-                FloatingGlassBar(shape = RoundedCornerShape(10.dp)) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                HairlineDivider()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    attachedBitmap?.let { bmp ->
+                        FloatingGlassBar(shape = RoundedCornerShape(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -502,6 +475,8 @@ fun AiChatScreen(
                 }
             }
         }
+        }
+    }
     }
 
     if (showHistorySheet) {

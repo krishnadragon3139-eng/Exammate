@@ -3,7 +3,6 @@ package com.example.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.media.MediaPlayer
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,12 +43,8 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.MovieCreation
-import androidx.compose.material.icons.outlined.Pause
-import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Quiz
 import androidx.compose.material.icons.outlined.Search
@@ -71,7 +65,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -80,7 +73,6 @@ import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -101,7 +93,6 @@ import com.example.core.GoogleAppsLauncher
 import com.example.data.model.Notebook
 import com.example.data.model.NotebookOutput
 import com.example.data.model.NotebookSource
-import com.example.media.MediaExportHelper
 import com.example.ui.components.EditorialCard
 import com.example.ui.components.EditorialTag
 import com.example.ui.components.EmptyStatePanel
@@ -115,8 +106,6 @@ import com.example.ui.theme.GlassDarkSurface
 import com.example.ui.theme.GlassLightSurface
 import com.example.ui.theme.LightBg
 import com.example.ui.viewmodel.NotebookChatTurn
-import kotlinx.coroutines.delay
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -135,8 +124,6 @@ fun NotebooksScreen(
     chatTurns: List<NotebookChatTurn>,
     overviewSummary: String,
     suggestedQuestions: List<String>,
-    audioOverviewBusy: Boolean,
-    audioOverviewFile: File?,
     onSelectNotebook: (String?) -> Unit,
     onCreateNotebook: (String, String, String, String) -> Unit,
     onDeleteNotebook: (String) -> Unit,
@@ -148,8 +135,6 @@ fun NotebooksScreen(
     onAskNotebook: (String, Boolean) -> Unit,
     onSaveCustomNote: (notebookId: String, title: String, content: String) -> Unit,
     onGenerateOutput: (Notebook, String) -> Unit,
-    onGenerateAudioOverview: (Notebook) -> Unit,
-    onLaunchVideoOverview: (Notebook) -> Unit,
     onDeleteOutput: (String, String) -> Unit,
     onBuildFlashcards: (Notebook) -> Unit,
     onLaunchQuiz: (Notebook) -> Unit,
@@ -174,8 +159,6 @@ fun NotebooksScreen(
             chatTurns = chatTurns,
             overviewSummary = overviewSummary,
             suggestedQuestions = suggestedQuestions,
-            audioOverviewBusy = audioOverviewBusy,
-            audioOverviewFile = audioOverviewFile,
             onBack = { onSelectNotebook(null) },
             onToggleSourceSelected = onToggleSourceSelected,
             onSetAllSourcesSelected = onSetAllSourcesSelected,
@@ -185,8 +168,6 @@ fun NotebooksScreen(
             onAskNotebook = onAskNotebook,
             onSaveCustomNote = { title, content -> onSaveCustomNote(activeNotebook.id, title, content) },
             onGenerateOutput = { type -> onGenerateOutput(activeNotebook, type) },
-            onGenerateAudioOverview = { onGenerateAudioOverview(activeNotebook) },
-            onLaunchVideoOverview = { onLaunchVideoOverview(activeNotebook) },
             onDeleteOutput = { outId -> onDeleteOutput(activeNotebook.id, outId) },
             onBuildFlashcards = { onBuildFlashcards(activeNotebook) },
             onLaunchQuiz = {
@@ -262,7 +243,7 @@ fun NotebooksScreen(
                         EmptyStatePanel(
                             icon = Icons.Outlined.AutoStories,
                             title = "Create your first notebook",
-                            message = "Add lecture notes, websites, YouTube links, or .txt/.md files. Chat with citations, generate Audio Overviews, and launch Video Overviews.",
+                            message = "Add lecture notes, websites, YouTube links, or .txt/.md files. Chat with citations and generate study guides, flashcards, and quizzes.",
                             actionButton = {
                                 Button(
                                     onClick = { showCreateDialog = true },
@@ -428,8 +409,6 @@ private fun NotebookDetailWorkspace(
     chatTurns: List<NotebookChatTurn>,
     overviewSummary: String,
     suggestedQuestions: List<String>,
-    audioOverviewBusy: Boolean,
-    audioOverviewFile: File?,
     onBack: () -> Unit,
     onToggleSourceSelected: (String) -> Unit,
     onSetAllSourcesSelected: (Boolean) -> Unit,
@@ -439,8 +418,6 @@ private fun NotebookDetailWorkspace(
     onAskNotebook: (String, Boolean) -> Unit,
     onSaveCustomNote: (String, String) -> Unit,
     onGenerateOutput: (String) -> Unit,
-    onGenerateAudioOverview: () -> Unit,
-    onLaunchVideoOverview: () -> Unit,
     onDeleteOutput: (String) -> Unit,
     onBuildFlashcards: () -> Unit,
     onLaunchQuiz: () -> Unit,
@@ -509,7 +486,7 @@ private fun NotebookDetailWorkspace(
             }
         )
 
-        // NotebookLM 3-Pane Tab Bar: Sources | Chat | Studio
+        // NotebookLM 3-Pane Tab Bar: Sources | Chat | Notes
         TabRow(
             selectedTabIndex = selectedTab,
             containerColor = MaterialTheme.colorScheme.background,
@@ -525,7 +502,7 @@ private fun NotebookDetailWorkspace(
         ) {
             Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Sources (${sources.size})") })
             Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Chat") })
-            Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("Studio (${outputs.size})") })
+            Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("Notes (${outputs.size})") })
         }
 
         if (isBusy && streamingAnswer.isBlank()) {
@@ -550,22 +527,24 @@ private fun NotebookDetailWorkspace(
                                     sheetMode = AddSourceSheetMode.MENU
                                     showAddSourceSheet = true
                                 },
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(24.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                                 elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                                 modifier = Modifier.weight(1f).height(48.dp).testTag("add_source_button")
                             ) {
                                 Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Add sources")
+                                Text("Add sources", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                             }
                             OutlinedButton(
                                 onClick = { filePicker.launch(arrayOf("text/plain", "text/markdown", "text/*")) },
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(24.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                                 modifier = Modifier.weight(1f).height(48.dp)
                             ) {
                                 Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Upload file")
+                                Text("Upload file", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -590,7 +569,7 @@ private fun NotebookDetailWorkspace(
                                             style = MaterialTheme.typography.titleSmall
                                         )
                                         Text(
-                                            text = "$activeSelectedCount of ${sources.size} active for Chat & Studio",
+                                            text = "$activeSelectedCount of ${sources.size} active for Chat & Notes",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -702,11 +681,11 @@ private fun NotebookDetailWorkspace(
 
             // ================= TAB 1: CHAT (NotebookLM central pane) =================
             1 -> {
-                Box(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
                         state = chatListState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 128.dp),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         // Notebook Guide / Overview Card (NotebookLM signature!)
@@ -743,7 +722,7 @@ private fun NotebookDetailWorkspace(
                                     } else {
                                         Text(
                                             text = if (sources.isEmpty()) {
-                                                "Add sources in the Sources tab to unlock grounded Q&A, citations, and Audio/Video Overviews."
+                                                "Add sources in the Sources tab to unlock grounded Q&A, citations, and study guides."
                                             } else {
                                                 "Ask any question below or tap a suggested prompt grounded in your $activeSelectedCount checked source(s)."
                                             },
@@ -837,19 +816,25 @@ private fun NotebookDetailWorkspace(
                         }
                     }
 
-                    // Bottom NotebookLM Composer Bar
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .imePadding()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    // Solid opaque docked NotebookLM Composer Bar (no text bleed-through)
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            HairlineDivider()
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                             FilterChip(
                                 selected = strictOnly,
                                 onClick = { strictOnly = !strictOnly },
@@ -927,65 +912,21 @@ private fun NotebookDetailWorkspace(
                                         )
                                     }
                                 }
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // ================= TAB 2: STUDIO (NotebookLM 2.0 right pane) =================
+            // ================= TAB 2: NOTES & STUDY ARTIFACTS =================
             2 -> {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(20.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    // Featured Overviews: Audio Overview & Video Overview (NotebookLM 2.0!)
-                    item {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("AUDIO & VIDEO OVERVIEW", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                StudioFeatureTile(
-                                    title = "Audio Overview",
-                                    subtitle = if (audioOverviewBusy) "Generating hosts…" else "Deep Dive podcast",
-                                    icon = Icons.Outlined.GraphicEq,
-                                    enabled = !audioOverviewBusy,
-                                    onClick = onGenerateAudioOverview,
-                                    modifier = Modifier.weight(1f).testTag("notebook_audio_overview_btn")
-                                )
-                                StudioFeatureTile(
-                                    title = "Video Overview",
-                                    subtitle = "8 visual styles · MP4",
-                                    icon = Icons.Outlined.MovieCreation,
-                                    enabled = true,
-                                    onClick = onLaunchVideoOverview,
-                                    modifier = Modifier.weight(1f).testTag("notebook_video_overview_btn")
-                                )
-                            }
-                        }
-                    }
-
-                    if (audioOverviewBusy) {
-                        item {
-                            LoadingBanner("Generating two-host Audio Overview & voice track...")
-                        }
-                    }
-
-                    if (audioOverviewFile != null && audioOverviewFile.exists()) {
-                        item {
-                            AudioOverviewPlayerCard(
-                                wavFile = audioOverviewFile,
-                                title = "${notebook.title} — Deep Dive",
-                                onShare = {
-                                    MediaExportHelper.shareFile(context, audioOverviewFile, "audio/wav", "Share Audio Overview")
-                                }
-                            )
-                        }
-                    }
-
                     // NotebookLM Create Grid
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1041,31 +982,33 @@ private fun NotebookDetailWorkspace(
                                 OutlinedButton(
                                     onClick = onBuildFlashcards,
                                     enabled = !isBusy,
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(24.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                                     modifier = Modifier.weight(1f).height(48.dp)
                                 ) {
                                     Icon(Icons.Outlined.Style, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Flashcards")
+                                    Text("Flashcards", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                 }
                                 Button(
                                     onClick = onLaunchQuiz,
                                     enabled = !isBusy,
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(24.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                                     elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                                     modifier = Modifier.weight(1f).height(48.dp)
                                 ) {
                                     Icon(Icons.Outlined.Quiz, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Practice Quiz")
+                                    Text("Practice Quiz", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
                     }
 
-                    // Saved Studio Notes & Outputs
+                    // Saved Notes & Outputs
                     item {
-                        Text("SAVED NOTES & STUDIO OUTPUTS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("SAVED NOTES & STUDY ARTIFACTS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
 
                     if (outputs.isEmpty()) {
@@ -1073,8 +1016,8 @@ private fun NotebookDetailWorkspace(
                             EditorialCard {
                                 EmptyStatePanel(
                                     icon = Icons.Outlined.AutoAwesome,
-                                    title = "Studio is ready",
-                                    message = "Generate an Audio Overview, Video Overview, Study Guide, or tap \"Save to note\" in Chat to build your study collection."
+                                    title = "Notes ready",
+                                    message = "Generate a Study Guide, Briefing Doc, Mind Map, or tap \"Save to note\" in Chat to build your study collection."
                                 )
                             }
                         }
@@ -1146,7 +1089,7 @@ private fun NotebookDetailWorkspace(
                     AddSourceSheetMode.MENU -> {
                         Text("Add sources", style = MaterialTheme.typography.titleLarge)
                         Text(
-                            "Sources let Exam Mate base its answers, citations, Audio Overviews, and Video Overviews on what matters to you.",
+                            "Sources let Exam Mate base its answers, citations, and study guides on what matters to you.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1334,7 +1277,7 @@ private fun NotebookDetailWorkspace(
             containerColor = MaterialTheme.colorScheme.surface,
             tonalElevation = 0.dp,
             shape = RoundedCornerShape(14.dp),
-            title = { Text("New Studio note", style = MaterialTheme.typography.titleLarge) },
+            title = { Text("New note", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
@@ -1492,90 +1435,6 @@ private fun StudioFeatureTile(
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
-}
-
-@Composable
-private fun AudioOverviewPlayerCard(
-    wavFile: File,
-    title: String,
-    onShare: () -> Unit
-) {
-    var player by remember(wavFile.absolutePath) { mutableStateOf<MediaPlayer?>(null) }
-    var isPlaying by remember(wavFile.absolutePath) { mutableStateOf(false) }
-    var posMs by remember(wavFile.absolutePath) { mutableIntStateOf(0) }
-    var durMs by remember(wavFile.absolutePath) { mutableIntStateOf(0) }
-
-    DisposableEffect(wavFile.absolutePath) {
-        val mp = MediaPlayer().apply {
-            runCatching {
-                setDataSource(wavFile.absolutePath)
-                prepare()
-                durMs = duration.coerceAtLeast(0)
-                setOnCompletionListener {
-                    isPlaying = false
-                    posMs = 0
-                }
-            }
-        }
-        player = mp
-        onDispose {
-            runCatching { mp.stop() }
-            runCatching { mp.release() }
-        }
-    }
-
-    LaunchedEffect(isPlaying, player) {
-        while (isPlaying && player != null) {
-            posMs = runCatching { player?.currentPosition ?: 0 }.getOrDefault(0)
-            delay(250L)
-        }
-    }
-
-    EditorialCard(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = {
-                        val mp = player ?: return@IconButton
-                        if (mp.isPlaying) {
-                            mp.pause()
-                            isPlaying = false
-                        } else {
-                            mp.start()
-                            isPlaying = true
-                        }
-                    }
-                ) {
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                        contentDescription = if (isPlaying) "Pause Audio Overview" else "Play Audio Overview",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        text = "${MediaExportHelper.formatDuration(posMs.toLong())} / ${MediaExportHelper.formatDuration(durMs.toLong())}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                IconButton(onClick = onShare) {
-                    Icon(Icons.Outlined.Share, contentDescription = "Share audio", modifier = Modifier.size(18.dp))
-                }
-            }
-            if (durMs > 0) {
-                Slider(
-                    value = posMs.toFloat().coerceIn(0f, durMs.toFloat()),
-                    onValueChange = {
-                        posMs = it.toInt()
-                        runCatching { player?.seekTo(posMs) }
-                    },
-                    valueRange = 0f..durMs.toFloat()
-                )
             }
         }
     }
