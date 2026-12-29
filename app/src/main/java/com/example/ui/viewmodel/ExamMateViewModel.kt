@@ -356,7 +356,12 @@ class ExamMateViewModel(
                 throw e
             } catch (e: Exception) {
                 Log.e(tag, "Gemini chat failed", e)
-                val msg = e.localizedMessage ?: "Gemini request failed. Check network or App Check."
+                val raw = e.localizedMessage?.trim().orEmpty()
+                val msg = if (raw.isBlank() || raw.contains("something unexpected", ignoreCase = true)) {
+                    "Could not get a reply right now. Please check your connection and try again."
+                } else {
+                    raw
+                }
                 _chatError.value = msg
                 _snackbarMessage.value = msg
             } finally {

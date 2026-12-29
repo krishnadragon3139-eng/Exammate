@@ -162,7 +162,7 @@ jobs:
           git tag -fa latest -m "ExamMate V100 (Latest)" "${{ github.sha }}"
           git push origin refs/tags/latest --force
 
-          NOTES="Clean ExamMate V100 release (no sign-in required). Includes the signed release ExamMate.apk plus the two Source code archives (zip and tar.gz). Updated with Studio removal, unified Gemini Tutor (fast & high thinking), keyboard white-screen fix, single-line Home button, clean fallback message formatting, and NotebookLM 2.0 Notes/Study artifacts."
+          NOTES="Clean ExamMate V100 release (no sign-in required). Includes the signed release ExamMate.apk plus the two Source code archives (zip and tar.gz). Updated with Studio removal, fast direct Gemini chatbot (high/deep thinking removed), concise fallback answers, keyboard white-screen fix, single-line Home button, and NotebookLM 2.0 Notes/Study artifacts."
           gh release create latest ExamMate.apk \
             --repo "${{ github.repository }}" \
             --title "ExamMate V100 (Latest)" \

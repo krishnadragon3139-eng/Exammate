@@ -24,7 +24,7 @@ ExamMate V100 is an **online, no-login** Android NotebookLM 2.0 workspace and st
 ## What's New in This Version
 
 - **Streamlined App (Studio Removed)**: Removed the Media Studio tab and all media converters/generators (text-to-image, image-to-text, video-to-text, text-to-video, audio-to-video, video-to-audio, and Audio/Video Overviews) so ExamMate stays fast, focused, and free of paid image-model quota errors.
-- **Single Unified Gemini Tutor (`Tutor` Tab)**: Simplified to one Tutor with instant greeting replies, fast thinking for everyday questions, and high thinking for complex, coding, and math questions.
+- **Single Unified Gemini Chatbot (`Tutor` Tab)**: Simplified to one fast, direct Gemini chatbot (no slow high/deep thinking mode) that answers questions, explains concepts, writes code, and solves math directly.
 - **Keyboard & Layout Fixes**: Fixed the white screen and shifting input bar when typing (`adjustResize` + clean inset handling), kept the **Home** `"Create new"` button on a single line, and preserved safe top status-bar spacing.
 - **Focused NotebookLM 2.0 Workspace (`Notebooks` Tab)**:
   - **Sources**: Checkboxes to include/exclude individual sources, **Select all**, inline source reader, and a unified **+ Add sources** sheet for **Website URLs** (live webpage text extraction), **YouTube links**, **Pasted text**, and **`.txt` / `.md` files**.

@@ -799,59 +799,23 @@ class WebReferenceExplainer {
         questionKeywords: List<String>,
         dictEntry: DictEntry?
     ): String = buildString {
-        appendLine("# ${article.title}")
-        if (article.description.isNotBlank()) {
-            appendLine("*${article.description.replaceFirstChar { it.uppercase() }}*")
-        }
-        appendLine()
-
+        appendLine("**${article.title}**")
         if (dictEntry != null && dictEntry.meanings.isNotEmpty()) {
             val (pos, defs) = dictEntry.meanings.first()
             if (defs.isNotEmpty()) {
-                appendLine("**Quick Definition (*$pos*):** ${defs.first()}")
-                appendLine()
+                appendLine("*($pos)* ${defs.first()}")
             }
         }
-
-        appendLine("## Overview")
-        appendLine(trimToCleanLength(article.intro, 900))
         appendLine()
+        appendLine(trimToCleanLength(article.intro, 420))
 
-        // Prioritize sections matching the student's question keywords
-        val rankedSections = article.sections.sortedByDescending { sec ->
-            val h = sec.heading.lowercase()
-            val c = sec.content.lowercase().take(500)
-            var score = 0
-            questionKeywords.forEach { kw ->
-                if (kw in h) score += 8
-                if (kw in c) score += 1
-            }
-            if (h in setOf("overview", "history", "definition", "mechanism", "principles", "types", "applications", "uses", "causes", "structure", "properties", "examples")) {
-                score += 2
-            }
-            score
-        }.take(3)
-
-        if (rankedSections.isNotEmpty()) {
-            appendLine("## Detailed Explanation")
-            appendLine()
-            rankedSections.forEach { sec ->
-                appendLine("### ${sec.heading}")
-                appendLine(trimToCleanLength(sec.content, 650))
-                appendLine()
-            }
-        }
-
-        val keyPoints = extractKeyTakeaways(article.intro + "\n" + rankedSections.joinToString("\n") { it.content })
+        val keyPoints = extractKeyTakeaways(
+            article.intro + "\n" + article.sections.take(2).joinToString("\n") { it.content }
+        ).take(4)
         if (keyPoints.isNotEmpty()) {
-            appendLine("## Key Points for Exams")
-            keyPoints.forEach { pt -> appendLine("- $pt") }
             appendLine()
-        }
-
-        if (article.relatedTitles.isNotEmpty()) {
-            appendLine("## Related Topics")
-            appendLine(article.relatedTitles.joinToString(" · "))
+            appendLine("**Key points:**")
+            keyPoints.forEach { pt -> appendLine("- $pt") }
         }
     }.trim()
 

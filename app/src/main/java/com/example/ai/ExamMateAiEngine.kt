@@ -38,7 +38,7 @@ class ExamMateAiEngine {
         private const val TAG = "ExamMateAiEngine"
         const val MODEL_HYDROGEN = "gemini-4-hydrogen"
         const val MODEL_FLASH_LITE = "gemini-3.5-flash-lite"
-        const val LABEL_GEMINI_HIGH = "Gemini · High Thinking"
+        const val LABEL_GEMINI_CHAT = "Gemini"
         const val LABEL_GEMINI_FAST = "Gemini Flash-Lite"
         private const val PRIMARY_TIMEOUT_MS = 25_000L
         private const val FALLBACK_TIMEOUT_MS = 35_000L
@@ -48,19 +48,15 @@ class ExamMateAiEngine {
             RegexOption.IGNORE_CASE
         )
 
-        private val DEEP_REASONING_REGEX = Regex(
-            "\\b(?:prove|derive|step[- ]by[- ]step|algorithm|debug|optimize|compare|analyze|architecture|solve|equation|integral|derivative|matrix|complexity|write a program|full code|essay|strategy|roadmap|think deeply|in detail)\\b",
-            RegexOption.IGNORE_CASE
-        )
-
-        private const val UNIFIED_TUTOR_INSTRUCTION = """You are Exam Mate, a single intelligent Gemini AI Tutor and NotebookLM study companion.
-Read every user message carefully before replying:
-- Understand the exact intent: if the user greets you ("hi", "hello", "hey"), respond warmly and briefly and ask what they want to learn.
-- In programming or technical contexts (Python, Java, HTML, CSS, JavaScript, C++, SQL, Go, Rust, etc.), always assume the programming language / web technology unless the user clearly asks about something else.
-- If the user asks you to WRITE or GIVE code (e.g., HTML page, Python program, function, query), provide complete, clean, working code inside fenced markdown code blocks first, followed by a brief clear explanation.
-- If the user asks you to EXPLAIN a concept, teach step-by-step with plain language, structured headings, key takeaways, and a concrete example.
-- Solve math derivations step-by-step and double-check every arithmetic line.
-- Format all responses cleanly using Markdown headings, bullet points, bold key terms, and fenced code blocks."""
+        private const val UNIFIED_TUTOR_INSTRUCTION = """You are Exam Mate, a friendly, direct Gemini chatbot and study helper.
+Answer every message directly according to what the user actually asked — just like standard Gemini chat:
+- Greetings ("hi", "hello", "hey"): reply warmly and briefly and ask how you can help.
+- "Explain X" (e.g., Trigonometry, photosynthesis, Python): give a clear, easy-to-understand conversational explanation tailored to a student, with simple key ideas and a short concrete example — NOT a dry Wikipedia article.
+- Code requests (HTML, Python, CSS, JS, SQL, etc.): give clean, working code first in a fenced code block, then a brief explanation.
+- Math or problem-solving: solve step by step clearly and double-check every line.
+- Follow-up or short questions: answer directly and concisely without unnecessary padding.
+- In technical/coding contexts, assume the programming language or web technology unless asked otherwise.
+- Use clean Markdown formatting (short headings, bullets, bold key terms, code blocks) so answers are easy to scan."""
 
         private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
         private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
@@ -206,17 +202,15 @@ Read every user message carefully before replying:
                 throw e
             } catch (e: Exception) {
                 val msg = e.message.orEmpty().lowercase()
-                if (onQuotaOrOutage != null && ("app check" in msg || "token is invalid" in msg || "403" in msg)) {
-                    Log.w(TAG, "Primary model $primaryName blocked by App Check; switching to Reference Explainer", e)
+                Log.e(TAG, "Primary model $primaryName failed (${e.javaClass.simpleName}): ${e.message}", e)
+                if (onQuotaOrOutage != null && ("app check" in msg || "attestation" in msg)) {
+                    Log.w(TAG, "Primary model $primaryName blocked by App Check; switching to Reference Fallback")
                     return onQuotaOrOutage()
                 }
-                if (!isFailoverEligible(e, allowReferenceFallback = false)) {
-                    if (onQuotaOrOutage != null && isFailoverEligible(e, allowReferenceFallback = true)) {
-                        return onQuotaOrOutage()
-                    }
+                if (onQuotaOrOutage == null && !isFailoverEligible(e, allowReferenceFallback = false)) {
                     throw e
                 }
-                Log.w(TAG, "Primary model $primaryName hit transient/quota error; failing over to $fallbackName", e)
+                Log.w(TAG, "Failing over from $primaryName to $fallbackName")
             }
         }
         return try {
@@ -230,10 +224,40 @@ Read every user message carefully before replying:
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (onQuotaOrOutage != null && isFailoverEligible(e, allowReferenceFallback = true)) {
-                Log.w(TAG, "Fallback model $fallbackName failed; switching to WebReferenceExplainer", e)
+            Log.e(TAG, "Fallback model $fallbackName failed (${e.javaClass.simpleName}): ${e.message}", e)
+            if (onQuotaOrOutage != null) {
                 onQuotaOrOutage()
             } else throw e
+        }
+    }
+
+    /**
+     * Ensures Gemini `startChat(history)` always receives valid strictly alternating
+     * turns: non-blank, starting with `"user"`, and ending with `"model"` before
+     * sending the new `"user"` prompt. Prevents `UnknownException` / HTTP 400 when
+     * a previous turn failed or `takeLast` splits mid-pair.
+     */
+    private fun sanitizeChatHistory(historyMessages: List<ChatMessage>): List<Content> {
+        val normalized = mutableListOf<Pair<String, String>>()
+        for (msg in historyMessages.takeLast(14)) {
+            val text = msg.text.trim()
+            if (text.isBlank()) continue
+            val role = if (msg.role == "user") "user" else "model"
+            val prev = normalized.lastOrNull()
+            if (prev != null && prev.first == role) {
+                normalized[normalized.lastIndex] = role to "${prev.second}\n\n$text"
+            } else {
+                normalized.add(role to text)
+            }
+        }
+        while (normalized.firstOrNull()?.first == "model") {
+            normalized.removeAt(0)
+        }
+        while (normalized.lastOrNull()?.first == "user") {
+            normalized.removeAt(normalized.lastIndex)
+        }
+        return normalized.takeLast(12).map { (role, text) ->
+            content(role) { text(text) }
         }
     }
 
@@ -277,19 +301,11 @@ Read every user message carefully before replying:
             return AiReplyResult(text = instant, modelUsed = "Exam Mate · Instant")
         }
 
-        val needsDeepThinking = imageBitmap != null ||
-            trimmedPrompt.length > 140 ||
-            DEEP_REASONING_REGEX.containsMatchIn(trimmedPrompt)
-        val primaryLevel = if (needsDeepThinking) ThinkingLevel.HIGH else ThinkingLevel.LOW
-        val primaryLabel = if (needsDeepThinking) LABEL_GEMINI_HIGH else "Gemini 4 Hydrogen"
-
-        val primary = createModel(MODEL_HYDROGEN, primaryLevel, systemInstructionText = systemText)
+        val primary = createModel(MODEL_HYDROGEN, ThinkingLevel.LOW, systemInstructionText = systemText)
         val fallback = createModel(MODEL_FLASH_LITE, ThinkingLevel.MINIMAL, systemInstructionText = systemText)
+        val primaryLabel = LABEL_GEMINI_CHAT
 
-        val history: List<Content> = historyMessages.takeLast(12).map { msg ->
-            val role = if (msg.role == "user") "user" else "model"
-            content(role) { text(msg.text) }
-        }
+        val history: List<Content> = sanitizeChatHistory(historyMessages)
 
         val userContent = content("user") {
             if (imageBitmap != null) image(imageBitmap)
@@ -308,7 +324,7 @@ Read every user message carefully before replying:
             onQuotaOrOutage = {
                 val res = if (imageBitmap != null && genericImagePrompt) {
                     AiReplyResult(
-                        text = "Image analysis requires live Gemini (install the signed release **ExamMate.apk** for full vision support). You can also type the question from the image below.",
+                        text = "Image analysis requires live Gemini, which could not be reached right now. You can also type your question below.",
                         modelUsed = WebReferenceExplainer.LABEL_FALLBACK
                     )
                 } else {
@@ -321,13 +337,23 @@ Read every user message carefully before replying:
                 res
             }
         ) { model, modelName ->
-            val chat = model.startChat(history = history)
             val buffer = StringBuilder()
-            chat.sendMessageStream(userContent).collect { chunk ->
-                val delta = chunk.text
-                if (!delta.isNullOrEmpty()) {
-                    buffer.append(delta)
-                    onChunk(buffer.toString())
+            if (history.isEmpty()) {
+                model.generateContentStream(userContent).collect { chunk ->
+                    val delta = chunk.text
+                    if (!delta.isNullOrEmpty()) {
+                        buffer.append(delta)
+                        onChunk(buffer.toString())
+                    }
+                }
+            } else {
+                val chat = model.startChat(history = history)
+                chat.sendMessageStream(userContent).collect { chunk ->
+                    val delta = chunk.text
+                    if (!delta.isNullOrEmpty()) {
+                        buffer.append(delta)
+                        onChunk(buffer.toString())
+                    }
                 }
             }
             val result = buffer.toString().trim()
@@ -351,20 +377,14 @@ Read every user message carefully before replying:
         } else {
             "You are Exam Mate NotebookLM analyst. Prioritize the provided sources and cite them in brackets like [Source Title]. Think carefully about the question, write complete code if asked for code, and clearly separate any general explanation."
         }
-        val trimmedQ = question.trim()
-        val deepNb = trimmedQ.length > 140 || DEEP_REASONING_REGEX.containsMatchIn(trimmedQ)
-        val primary = createModel(
-            MODEL_HYDROGEN,
-            if (deepNb) ThinkingLevel.HIGH else ThinkingLevel.LOW,
-            systemInstructionText = sys
-        )
+        val primary = createModel(MODEL_HYDROGEN, ThinkingLevel.LOW, systemInstructionText = sys)
         val fallback = createModel(MODEL_FLASH_LITE, ThinkingLevel.MINIMAL, systemInstructionText = sys)
         val fullPrompt = "SOURCES:\n$sourceBlock\n\nQUESTION: $question"
 
         return runWithFallback(
             primary = primary,
             fallback = fallback,
-            primaryName = if (deepNb) LABEL_GEMINI_HIGH else "Gemini 4 Hydrogen",
+            primaryName = LABEL_GEMINI_CHAT,
             fallbackName = LABEL_GEMINI_FAST,
             preferredModel = preferredModel,
             onQuotaOrOutage = {

@@ -170,9 +170,9 @@ fun AiChatScreen(
             ) {
                 ModelUsedPill(
                     modelName = if (activeSourceCount > 0) {
-                        "Gemini · High Thinking · $activeSourceCount src"
+                        "Gemini · $activeSourceCount src"
                     } else {
-                        "Gemini · High Thinking"
+                        "Gemini"
                     }
                 )
             }
@@ -204,7 +204,7 @@ fun AiChatScreen(
 
         if (isBusy && streamingText.isBlank()) {
             LoadingBanner(
-                label = "Thinking deeply...",
+                label = "Replying...",
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
             )
         }
@@ -248,7 +248,7 @@ fun AiChatScreen(
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
-                            text = "One Gemini Tutor with High Thinking for code, step-by-step explanations, math, photos, and your notebook sources.",
+                            text = "Your Gemini chatbot for direct answers, explanations, code, math, photos, and your notebook sources.",
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
