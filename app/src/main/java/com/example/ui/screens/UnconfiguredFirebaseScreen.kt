@@ -252,8 +252,9 @@ fun UnconfiguredFirebaseScreen(
 }
 
 @Composable
-private fun ReferenceExplainerQuickView(
-    onBack: () -> Unit
+internal fun ReferenceExplainerQuickView(
+    onBack: () -> Unit,
+    showBackButton: Boolean = true
 ) {
     val explainer = remember { WebReferenceExplainer() }
     val scope = rememberCoroutineScope()
@@ -275,11 +276,13 @@ private fun ReferenceExplainerQuickView(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text("Reference Explainer", style = MaterialTheme.typography.titleLarge)
-            OutlinedButton(
-                onClick = onBack,
-                modifier = Modifier.height(48.dp),
-                shape = RoundedCornerShape(8.dp)
-            ) { Text("Back") }
+            if (showBackButton) {
+                OutlinedButton(
+                    onClick = onBack,
+                    modifier = Modifier.height(48.dp),
+                    shape = RoundedCornerShape(8.dp)
+                ) { Text("Back") }
+            }
         }
         Text(
             text = "Ask any topic, definition, or equation for an instant structured explainer using Wikipedia, DuckDuckGo, Dictionary, and Math Solver.",

@@ -8,6 +8,7 @@ import com.example.data.model.GeneratedFlashcardDraft
 import com.example.data.model.GeneratedQuizQuestion
 import com.example.data.model.NotebookSource
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
@@ -162,6 +163,9 @@ class ExamMateAiEngine {
         onQuotaOrOutage: (suspend () -> T)? = null,
         block: suspend (GenerativeModel, String) -> T
     ): T {
+        if (onQuotaOrOutage != null && runCatching { FirebaseApp.getInstance() }.isFailure) {
+            return onQuotaOrOutage()
+        }
         if (preferredModel != "FLASH_LITE") {
             try {
                 return withTimeout(PRIMARY_TIMEOUT_MS) { block(primary, primaryName) }

@@ -104,7 +104,6 @@ fun EcosystemHubScreen(
     section: HubSection,
     onNavigate: (HubSection) -> Unit,
     profile: UserProfile,
-    userEmail: String?,
     projects: List<Project>,
     tasks: List<StudyTask>,
     notebooks: List<Notebook>,
@@ -116,7 +115,6 @@ fun EcosystemHubScreen(
     onSetThemeMode: (String) -> Unit,
     onSetDefaultModel: (String) -> Unit,
     onToggleMemory: (Boolean) -> Unit,
-    onSignOut: () -> Unit,
     onAddProject: (String, String, String, String) -> Unit,
     onDeleteProject: (String) -> Unit,
     onAddTask: (String, String, Long, String, String, String) -> Unit,
@@ -145,12 +143,10 @@ fun EcosystemHubScreen(
         HubSection.MEMORY -> MemoryCenterView(memories, onAddMemory, onDeleteMemory, { onNavigate(HubSection.MENU) }, modifier)
         HubSection.SETTINGS -> CloudSettingsView(
             profile = profile,
-            userEmail = userEmail,
             onSaveProfile = onSaveProfile,
             onSetThemeMode = onSetThemeMode,
             onSetDefaultModel = onSetDefaultModel,
             onToggleMemory = onToggleMemory,
-            onSignOut = onSignOut,
             onBack = { onNavigate(HubSection.MENU) },
             modifier = modifier
         )
@@ -166,7 +162,7 @@ private fun HubMenuView(onNavigate: (HubSection) -> Unit, modifier: Modifier = M
         Triple(HubSection.PROJECTS, "Organize courses & syllabi", Icons.Outlined.Folder),
         Triple(HubSection.ANALYTICS, "Study minutes & quiz accuracy", Icons.Outlined.Analytics),
         Triple(HubSection.MEMORY, "Personal context for Gemini", Icons.Outlined.Psychology),
-        Triple(HubSection.SETTINGS, "Model, theme, profile & account", Icons.Outlined.Settings)
+        Triple(HubSection.SETTINGS, "Model, theme & profile", Icons.Outlined.Settings)
     )
 
     LazyColumn(
@@ -897,12 +893,10 @@ private fun MemoryCenterView(
 @Composable
 private fun CloudSettingsView(
     profile: UserProfile,
-    userEmail: String?,
     onSaveProfile: (String, String, String, String, String, String, List<String>, List<String>, String, String, Boolean) -> Unit,
     onSetThemeMode: (String) -> Unit,
     onSetDefaultModel: (String) -> Unit,
     onToggleMemory: (Boolean) -> Unit,
-    onSignOut: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -913,7 +907,7 @@ private fun CloudSettingsView(
     var subjects by remember(profile.subjects) { mutableStateOf(profile.subjects.joinToString(", ")) }
 
     Column(modifier = modifier.fillMaxSize()) {
-        SubScreenHeader("Settings", userEmail ?: "Signed in", onBack)
+        SubScreenHeader("Settings", "Online AI · No sign-in required", onBack)
         LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item {
                 EditorialCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
@@ -929,9 +923,9 @@ private fun CloudSettingsView(
                             tint = MaterialTheme.colorScheme.primary
                         )
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Firebase AI Logic active", style = MaterialTheme.typography.titleSmall)
+                            Text("Online AI active", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                "Account: ${userEmail ?: "Connected"}. Secured by App Check — no manual API key required.",
+                                "Live Gemini AI & Reference Explainer stay online with no login. Notes and progress are saved locally on this device.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1034,18 +1028,6 @@ private fun CloudSettingsView(
                     Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Export profile")
-                }
-            }
-            item {
-                OutlinedButton(
-                    onClick = onSignOut,
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier.fillMaxWidth().testTag("sign_out_button")
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Sign out")
                 }
             }
         }

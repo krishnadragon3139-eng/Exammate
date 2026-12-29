@@ -190,7 +190,7 @@ class ExamMateViewModel(
                     memoryEnabled = memoryEnabled
                 )
             ).onSuccess {
-                _snackbarMessage.value = "Synced profile to cloud"
+                _snackbarMessage.value = "Saved profile on device"
             }.onFailure {
                 _snackbarMessage.value = it.localizedMessage ?: "Failed to save profile"
             }

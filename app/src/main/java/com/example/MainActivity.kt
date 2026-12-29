@@ -33,7 +33,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.AutoStories
@@ -75,6 +74,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,30 +89,21 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.core.attemptAutoSignIn
 import com.example.core.configureAppCheck
-import com.example.core.signOutUser
 import com.example.data.repository.ExamMateRepository
 import com.example.ui.components.EditorialTag
 import com.example.ui.components.HairlineDivider
 import com.example.ui.screens.AiChatScreen
-import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.EcosystemHubScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.HubSection
 import com.example.ui.screens.NotebooksScreen
 import com.example.ui.screens.StudyHubScreen
-import com.example.ui.screens.UnconfiguredFirebaseScreen
 import com.example.ui.screens.studio.MediaStudioScreen
 import com.example.ui.theme.ExamMateTheme
 import com.example.ui.viewmodel.ExamMateViewModel
-import com.google.firebase.Firebase
-import com.google.firebase.FirebaseApp
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
 
 private enum class MainTab(
@@ -132,117 +123,31 @@ private enum class MainTab(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Must install Firebase App Check provider before any Firebase / AI Logic call.
-        val initResult = configureAppCheck(this, intent)
+        // Initialize Firebase App Check when google-services.json is present (AI Logic needs no login).
+        configureAppCheck(this, intent)
         enableEdgeToEdge()
 
-        var repoError: String? = null
-        val repo = if (initResult.ready && FirebaseApp.getApps(this).isNotEmpty()) {
-            try {
-                ExamMateRepository(applicationContext)
-            } catch (e: Throwable) {
-                repoError = "${e.javaClass.simpleName}: ${e.message ?: "repository init failed"}"
-                null
-            }
-        } else null
-
-        val diagnosticError = initResult.error ?: repoError
+        val repo = ExamMateRepository(applicationContext)
 
         setContent {
-            val context = LocalContext.current
-            val scope = rememberCoroutineScope()
+            val uid = ExamMateRepository.LOCAL_USER_ID
+            val vm: ExamMateViewModel = viewModel(
+                key = uid,
+                factory = ExamMateViewModel.factory(
+                    uid = uid,
+                    displayName = "Scholar",
+                    repo = repo
+                )
+            )
+            val profile by vm.profile.collectAsStateWithLifecycle()
 
-            if (!initResult.ready || repo == null) {
-                val snackbarHostState = remember { SnackbarHostState() }
-                ExamMateTheme(themeMode = "LIGHT") {
-                    Scaffold(
-                        containerColor = MaterialTheme.colorScheme.background,
-                        contentWindowInsets = WindowInsets.safeDrawing,
-                        snackbarHost = { SnackbarHost(snackbarHostState) }
-                    ) { innerPadding ->
-                        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-                            UnconfiguredFirebaseScreen(
-                                initError = diagnosticError,
-                                onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
-                            )
-                        }
-                    }
-                }
-                return@setContent
-            }
-
-            val credentialManager = remember(context) { CredentialManager.create(context) }
-
-            var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
-            var autoSignInAttempted by remember { mutableStateOf(false) }
-
-            DisposableEffect(Unit) {
-                val listener = FirebaseAuth.AuthStateListener { auth ->
-                    currentUser = auth.currentUser
-                }
-                Firebase.auth.addAuthStateListener(listener)
-                onDispose { Firebase.auth.removeAuthStateListener(listener) }
-            }
-
-            LaunchedEffect(Unit) {
-                if (!autoSignInAttempted && Firebase.auth.currentUser == null) {
-                    autoSignInAttempted = true
-                    attemptAutoSignIn(
-                        context = context,
-                        credentialManager = credentialManager,
-                        onAuthSuccess = { currentUser = Firebase.auth.currentUser },
-                        onUnauthenticated = {},
-                        scope = scope
-                    )
-                }
-            }
-
-            val signedInUser = currentUser
-            if (signedInUser == null) {
-                ExamMateTheme(themeMode = "LIGHT") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.background)
-                            .windowInsetsPadding(WindowInsets.safeDrawing)
-                    ) {
-                        AuthScreen(
-                            onAuthSuccess = { currentUser = Firebase.auth.currentUser }
-                        )
-                    }
-                }
-            } else {
-                val uid = signedInUser.uid
-                key(uid) {
-                    val vm: ExamMateViewModel = viewModel(
-                        key = uid,
-                        factory = ExamMateViewModel.factory(
-                            uid = uid,
-                            displayName = signedInUser.displayName ?: "Scholar",
-                            repo = repo
-                        )
-                    )
-                    val profile by vm.profile.collectAsStateWithLifecycle()
-
-                    ExamMateTheme(themeMode = profile.themeMode) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(MaterialTheme.colorScheme.background)
-                        ) {
-                            ExamMateAppShell(
-                                vm = vm,
-                                userEmail = signedInUser.email,
-                                onSignOut = {
-                                    signOutUser(
-                                        credentialManager = credentialManager,
-                                        scope = scope,
-                                        onSignOutComplete = { currentUser = null }
-                                    )
-                                }
-                            )
-                        }
-                    }
+            ExamMateTheme(themeMode = profile.themeMode) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                ) {
+                    ExamMateAppShell(vm = vm)
                 }
             }
         }
@@ -251,9 +156,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun ExamMateAppShell(
-    vm: ExamMateViewModel,
-    userEmail: String?,
-    onSignOut: () -> Unit
+    vm: ExamMateViewModel
 ) {
     val profile by vm.profile.collectAsStateWithLifecycle()
     val projects by vm.projects.collectAsStateWithLifecycle()
@@ -320,14 +223,9 @@ private fun ExamMateAppShell(
             currentHubSection = hubSection,
             collapsed = collapsed,
             displayName = profile.name.ifBlank { "Scholar" },
-            userEmail = userEmail,
             onToggleCollapse = onToggle,
             onSelectTab = navigateToTab,
-            onSelectHubSection = navigateToHub,
-            onSignOut = {
-                scope.launch { drawerState.close() }
-                onSignOut()
-            }
+            onSelectHubSection = navigateToHub
         )
     }
 
@@ -442,7 +340,6 @@ private fun ExamMateAppShell(
                         section = hubSection,
                         onNavigate = { hubSection = it },
                         profile = profile,
-                        userEmail = userEmail,
                         projects = projects,
                         tasks = tasks,
                         notebooks = notebooks,
@@ -454,7 +351,6 @@ private fun ExamMateAppShell(
                         onSetThemeMode = vm::setThemeMode,
                         onSetDefaultModel = vm::setDefaultModel,
                         onToggleMemory = vm::toggleMemoryEnabled,
-                        onSignOut = onSignOut,
                         onAddProject = vm::addProject,
                         onDeleteProject = vm::deleteProject,
                         onAddTask = vm::addTask,
@@ -596,11 +492,9 @@ private fun EditorialSidebarContent(
     currentHubSection: HubSection,
     collapsed: Boolean,
     displayName: String,
-    userEmail: String?,
     onToggleCollapse: () -> Unit,
     onSelectTab: (MainTab) -> Unit,
-    onSelectHubSection: (HubSection) -> Unit,
-    onSignOut: () -> Unit
+    onSelectHubSection: (HubSection) -> Unit
 ) {
     val workspaceLinks = listOf(
         Triple(HubSection.PROJECTS, "Projects", Icons.Outlined.Folder),
@@ -729,7 +623,7 @@ private fun EditorialSidebarContent(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    modifier = Modifier.padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
@@ -755,37 +649,15 @@ private fun EditorialSidebarContent(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (!userEmail.isNullOrBlank()) {
-                            Text(
-                                text = userEmail,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    IconButton(onClick = onSignOut) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Logout,
-                            contentDescription = "Sign out",
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        Text(
+                            text = "Online AI · On-device",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
-            }
-        } else {
-            IconButton(
-                onClick = onSignOut,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Logout,
-                    contentDescription = "Sign out",
-                    modifier = Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
     }
